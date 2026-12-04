@@ -75,6 +75,39 @@ func _setup_input() -> void:
 	_add_mouse("primary", MOUSE_BUTTON_LEFT)
 	_add_mouse("secondary", MOUSE_BUTTON_RIGHT)
 	_add_key("secondary", [KEY_Q])
+	# Controller (Xbox-Belegung): linker Stick bewegt, rechter Stick zielt und feuert
+	_add_axis("move_left", JOY_AXIS_LEFT_X, -1.0)
+	_add_axis("move_right", JOY_AXIS_LEFT_X, 1.0)
+	_add_axis("move_up", JOY_AXIS_LEFT_Y, -1.0)
+	_add_axis("move_down", JOY_AXIS_LEFT_Y, 1.0)
+	_add_axis("primary", JOY_AXIS_TRIGGER_RIGHT, 1.0)
+	_add_axis("secondary", JOY_AXIS_TRIGGER_LEFT, 1.0)
+	_add_joy("dash", JOY_BUTTON_A)
+	_add_joy("dash", JOY_BUTTON_LEFT_SHOULDER)
+	_add_joy("interact", JOY_BUTTON_X)
+	_add_joy("next_sample", JOY_BUTTON_Y)
+	_add_joy("secondary", JOY_BUTTON_RIGHT_SHOULDER)
+	_add_joy("pause", JOY_BUTTON_START)
+
+
+func _add_axis(action: String, axis: JoyAxis, val: float) -> void:
+	var ev := InputEventJoypadMotion.new()
+	ev.axis = axis
+	ev.axis_value = val
+	InputMap.action_add_event(action, ev)
+
+
+func _add_joy(action: String, btn: JoyButton) -> void:
+	var ev := InputEventJoypadButton.new()
+	ev.button_index = btn
+	InputMap.action_add_event(action, ev)
+
+
+func _input(event: InputEvent) -> void:
+	if event is InputEventJoypadButton or (event is InputEventJoypadMotion and absf(event.axis_value) > 0.4):
+		Run.using_pad = true
+	elif event is InputEventMouseMotion and (event.relative as Vector2).length() > 2.0:
+		Run.using_pad = false
 
 
 func _setup_env() -> void:
@@ -149,6 +182,8 @@ func _unhandled_input(event: InputEvent) -> void:
 
 func _process(delta: float) -> void:
 	t += delta
+	if Run.using_pad and get_viewport().gui_get_focus_owner() == null:
+		_focus_first(ui_layer)
 	if Run.active and Run.pending_levels > 0 and mitosis_box == null and editor == null and pause_box == null \
 			and lab == null and not transitioning and arena != null and is_instance_valid(arena) and not arena.ended:
 		show_mitosis()
@@ -157,6 +192,16 @@ func _process(delta: float) -> void:
 
 
 # ------------------------------------------------------------------ UI-Helfer
+
+func _focus_first(n: Node) -> bool:
+	for c in n.get_children():
+		if c is Button and (c as Button).is_visible_in_tree() and not (c as Button).disabled:
+			(c as Button).grab_focus()
+			return true
+		if _focus_first(c):
+			return true
+	return false
+
 
 func _clear_ui() -> void:
 	for c in ui_layer.get_children():
@@ -204,6 +249,7 @@ func _btn(parent: Control, text: String, cb: Callable, h: float = 48.0) -> Butto
 	var b := Button.new()
 	b.text = text
 	b.custom_minimum_size = Vector2(0, h)
+	b.pressed.connect(func(): Sfx.play("ui"))
 	b.pressed.connect(cb)
 	parent.add_child(b)
 	return b
@@ -243,6 +289,9 @@ func _end_arena() -> void:
 # ------------------------------------------------------------------ Menüs
 
 func show_main_menu() -> void:
+	Engine.time_scale = 1.0
+	Sfx.set_medium("menu")
+	Sfx.set_intensity(0.0)
 	_end_arena()
 	_clear_ui()
 	_show_backdrop("ursuppe")
@@ -477,6 +526,15 @@ func _enter_room(info: Dictionary) -> void:
 	if arena != null and is_instance_valid(arena):
 		arena.queue_free()
 	Run.current = info
+	Engine.time_scale = 1.0
+	Sfx.set_medium(info["biome"])
+	match info["type"]:
+		"hub", "treasure":
+			Sfx.set_intensity(0.1)
+		"boss", "elite":
+			Sfx.set_intensity(1.0)
+		_:
+			Sfx.set_intensity(0.7)
 	arena = Arena.new()
 	arena.process_mode = Node.PROCESS_MODE_PAUSABLE
 	add_child(arena)
@@ -496,6 +554,9 @@ func open_lab_table(exits: Array) -> void:
 	if transitioning or arena == null:
 		return
 	transitioning = true
+	Engine.time_scale = 1.0
+	Sfx.set_medium("lab")
+	Sfx.set_intensity(0.0)
 	if arena.player != null and is_instance_valid(arena.player):
 		Run.hp = arena.player.hp
 	arena.ended = true
@@ -562,6 +623,10 @@ func _show_pause() -> void:
 	var vb := _center_panel(root, 420.0)
 	_label(vb, "Pause", 40, Color(0.45, 1.0, 0.9))
 	_btn(vb, "Weiter", _hide_pause)
+	var mb := _btn(vb, "Musik: " + ("an" if Sfx.music_on else "aus"), func(): pass)
+	mb.pressed.connect(func(): mb.text = "Musik: " + ("an" if Sfx.toggle_music() else "aus"))
+	var sb := _btn(vb, "Soundeffekte: " + ("an" if Sfx.sfx_on else "aus"), func(): pass)
+	sb.pressed.connect(func(): sb.text = "Soundeffekte: " + ("an" if Sfx.toggle_sfx() else "aus"))
 	_btn(vb, "Lauf aufgeben", func():
 		_hide_pause()
 		on_player_died())

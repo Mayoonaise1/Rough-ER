@@ -16,6 +16,7 @@ config/icon="res://icon.svg"
 PartDB="*res://scripts/part_db.gd"
 Meta="*res://scripts/meta.gd"
 Run="*res://scripts/run_state.gd"
+Sfx="*res://scripts/sfx.gd"
 
 [display]
 

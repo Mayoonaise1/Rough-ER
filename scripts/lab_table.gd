@@ -98,7 +98,29 @@ func _gui_input(event: InputEvent) -> void:
 		accept_event()
 
 
+func _unhandled_input(event: InputEvent) -> void:
+	# Controller / Pfeiltasten: Schale wählen und bestätigen
+	if chosen >= 0 or event is InputEventKey:
+		return
+	if event.is_action_pressed("ui_right") or event.is_action_pressed("ui_down"):
+		hovered = (hovered + 1) % dishes.size()
+	elif event.is_action_pressed("ui_left") or event.is_action_pressed("ui_up"):
+		hovered = (hovered - 1 + dishes.size()) % dishes.size()
+	elif event.is_action_pressed("ui_accept") and hovered >= 0:
+		_choose(hovered)
+
+
 func _unhandled_key_input(event: InputEvent) -> void:
+	if chosen < 0 and event is InputEventKey and event.pressed:
+		if event.keycode in [KEY_RIGHT, KEY_DOWN]:
+			hovered = (hovered + 1) % dishes.size()
+			return
+		if event.keycode in [KEY_LEFT, KEY_UP]:
+			hovered = (hovered - 1 + dishes.size()) % dishes.size()
+			return
+		if event.keycode in [KEY_ENTER, KEY_SPACE] and hovered >= 0:
+			_choose(hovered)
+			return
 	if chosen >= 0 or not (event is InputEventKey) or not event.pressed:
 		return
 	var k: int = event.keycode - KEY_1
@@ -107,6 +129,7 @@ func _unhandled_key_input(event: InputEvent) -> void:
 
 
 func _choose(i: int) -> void:
+	Sfx.play("ui")
 	chosen = i
 	anim = 0.0
 

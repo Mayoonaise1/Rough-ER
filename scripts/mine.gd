@@ -15,6 +15,8 @@ const BLAST := 85.0
 
 
 func _physics_process(delta: float) -> void:
+	if t < ARM and t + delta >= ARM:
+		Sfx.play("mine", -8.0)
 	t += delta
 	if t >= ARM:
 		var boom := t >= life

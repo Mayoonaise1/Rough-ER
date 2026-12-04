@@ -83,6 +83,7 @@ var nova_warn := 0.0
 var pull_shots := false
 # Treffer auf einzelne Teile
 var part_hp := {}
+var pad_aim := 0.0
 var last_hit_pos = null
 
 
@@ -189,8 +190,18 @@ func _physics_process(delta: float) -> void:
 		want_dash = bool(ap[4])
 	elif is_player:
 		move = Input.get_vector("move_left", "move_right", "move_up", "move_down")
-		aim = (get_global_mouse_position() - global_position).angle()
-		fire_p = Input.is_action_pressed("primary")
+		var stick := Vector2(Input.get_joy_axis(0, JOY_AXIS_RIGHT_X), Input.get_joy_axis(0, JOY_AXIS_RIGHT_Y))
+		if stick.length() > 0.35:
+			Run.using_pad = true
+		if Run.using_pad:
+			if stick.length() > 0.35:
+				aim = stick.angle()
+				pad_aim = aim
+			else:
+				aim = pad_aim
+		else:
+			aim = (get_global_mouse_position() - global_position).angle()
+		fire_p = Input.is_action_pressed("primary") or stick.length() > 0.75
 		fire_s = Input.is_action_pressed("secondary")
 		want_dash = Input.is_action_just_pressed("dash")
 	else:
@@ -281,6 +292,8 @@ func _try_dash(move: Vector2) -> void:
 	dash_cd = cd
 	iframe_t = maxf(iframe_t, DASH_IFRAMES)
 	arena.fx.ring(global_position, radius * 1.6, PartDraw.glow(Color(0.5, 0.9, 1.0), 1.8), 0.3)
+	if is_player:
+		Sfx.play("dash", -2.0)
 	if pulse > 0.0:
 		pending_pulse = pulse
 		pending_pulse_t = 0.25
@@ -373,6 +386,8 @@ func _aura(w: Dictionary) -> void:
 
 func _melee(w: Dictionary, idx: int) -> void:
 	_anim(idx)
+	if _audible():
+		Sfx.play("bite", 0.0 if is_player else -8.0)
 	var origin: Vector2 = to_global(w["pos"])
 	var wd: Vector2 = (w["dir"] as Vector2).rotated(rotation)
 	var reach: float = float(w["range"]) * scale.x
@@ -394,6 +409,8 @@ func _shoot(w: Dictionary, idx: int) -> bool:
 		return false
 	energy -= cost
 	_anim(idx)
+	if _audible():
+		Sfx.play("shoot", 0.0 if is_player else -9.0, 0.15)
 	var origin: Vector2 = to_global((w["pos"] as Vector2) + (w["dir"] as Vector2) * CellDesign.HEX * 0.6)
 	var base_dir: Vector2 = (w["dir"] as Vector2).rotated(rotation)
 	var count: int = int(w.get("count", 1)) + int(stats["proj_bonus"])
@@ -420,7 +437,12 @@ func _pulse(w: Dictionary, idx: int) -> bool:
 	return true
 
 
+func _audible() -> bool:
+	return is_player or team == 0 or global_position.distance_to(arena.player.global_position if arena.player != null and is_instance_valid(arena.player) else global_position) < 700.0
+
+
 func _pulse_at(c: Vector2, rad: float, dmg: float, knock: float, stun: float) -> void:
+	Sfx.play("pulse", 0.0 if team == 0 else -6.0)
 	arena.fx.ring(c, rad, PartDraw.glow(Color(0.55, 0.85, 1.0), 2.2), 0.35)
 	arena.fx.bolts(c, rad)
 	for h in arena.hostiles_of(team):
@@ -507,6 +529,12 @@ func take_damage(dmg: float, src, crit: bool = false, contact: bool = false, qui
 	if is_player:
 		arena.add_shake(clampf(d / 6.0, 2.0, 12.0))
 		iframe_t = PLAYER_IFRAMES
+		Sfx.play("hurt")
+		arena.hitstop(0.05)
+	elif not quiet:
+		Sfx.play("hit", -10.0, 0.25)
+		if crit and src != null and is_instance_valid(src) and src.team == 0:
+			arena.hitstop(0.03)
 	if contact and src != null and is_instance_valid(src) and float(stats["thorns"]) > 0.0:
 		src.take_damage(float(stats["thorns"]), self, false, false, false, "contact")
 	if hp <= 0.0:
@@ -566,6 +594,8 @@ func _break_part(idx: int) -> void:
 	var def: Dictionary = PartDB.PARTS[inst["id"]]
 	p["broken"] = true
 	part_hp.clear()
+	Sfx.play("break", 0.0 if is_player else -5.0)
+	arena.hitstop(0.06 if is_player else 0.03)
 	var wpos: Vector2 = to_global(CellDesign.hex_to_px(int(p["q"]), int(p["r"])))
 	arena.fx.burst(wpos, def["col"], 14.0)
 	if is_player:
@@ -682,6 +712,7 @@ func _engulf_logic(delta: float) -> void:
 		var small: bool = h.radius < radius * 0.6
 		if h.hp / h.max_hp <= th or small:
 			engulf_target = h
+			Sfx.play("engulf")
 			h.engulfed_by = self
 			h.z_index = -1
 			h.windup = 0.0
@@ -850,6 +881,7 @@ func _boss_tick(delta: float) -> void:
 				arena.fx.ring(global_position, radius * 2.2, PartDraw.glow(design.color, 1.6), 0.5)
 			"nova":
 				nova_warn = 0.7
+				Sfx.play("warn", -3.0)
 			"mines":
 				arena.spawn_mine(global_position + Vector2.from_angle(randf() * TAU) * radius * 1.3, team, 12.0 + 12.0 * dmg_mult, self)
 
@@ -862,6 +894,8 @@ func _enter_phase(i: int) -> void:
 		arena.main.hud.toast(ph["text"], Color(1.0, 0.55, 0.4))
 	arena.fx.ring(global_position, radius * 3.0, Color(2.0, 0.8, 0.4), 0.7)
 	arena.add_shake(8.0)
+	arena.hitstop(0.18)
+	Sfx.play("boom", 2.0, 0.0)
 	stagger_t = 0.6
 	if ph.get("enrage", false):
 		speed_mult *= 1.3

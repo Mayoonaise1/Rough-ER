@@ -27,6 +27,7 @@ var ents: Node2D
 var interactables: Array = []
 var waves_left := 0
 var pending_splits := 0
+var splats: Array = []
 var wave_delay := 1.0
 var cleared := false
 var boss: Cell = null
@@ -317,6 +318,8 @@ func _add_interactable(kind: String, pos: Vector2, title: String, sub: String, d
 
 func _process(delta: float) -> void:
 	t += delta
+	for sp in splats:
+		sp["a"] = maxf(0.18, float(sp["a"]) - delta * 0.01)
 	_update_camera(delta)
 	queue_redraw()
 	if ended:
@@ -335,6 +338,8 @@ func _physics_process(_delta: float) -> void:
 func _update_camera(delta: float) -> void:
 	if player != null and is_instance_valid(player) and not player.dead:
 		var look: Vector2 = (get_global_mouse_position() - player.position) * 0.15
+		if Run.using_pad:
+			look = Vector2.from_angle(player.rotation) * 90.0
 		look = look.limit_length(130.0)
 		camera.position = camera.position.lerp(player.position + look, 1.0 - exp(-6.0 * delta))
 	shake = maxf(0.0, shake - delta * 25.0)
@@ -363,6 +368,7 @@ func _check_waves(delta: float) -> void:
 
 func _on_cleared() -> void:
 	cleared = true
+	Sfx.set_intensity(0.15)
 	Run.rooms_cleared += 1
 	var typ: String = info["type"]
 	if typ == "boss":
@@ -613,7 +619,26 @@ func spawn_host(hinfo: Dictionary, owner_cell) -> void:
 	fx.ring(c2.position, 50.0, Color(1.6, 0.6, 2.2), 0.5)
 
 
+## Kurzes Einfrieren bei wuchtigen Treffern (Hitstop).
+func hitstop(dur: float) -> void:
+	if Engine.time_scale < 1.0 or ended:
+		return
+	Engine.time_scale = 0.06
+	get_tree().create_timer(dur, true, false, true).timeout.connect(func(): Engine.time_scale = 1.0)
+
+
+## Zytoplasma-Spritzer bleiben eine Weile auf dem Agar liegen.
+func splat(pos: Vector2, col: Color, size: float) -> void:
+	var blobs: Array = []
+	for i in rng.randi_range(5, 9):
+		blobs.append([Vector2.from_angle(rng.randf() * TAU) * rng.randf_range(0.0, size * 1.6), rng.randf_range(size * 0.15, size * 0.45)])
+	splats.append({"p": pos, "c": col, "a": 0.5, "b": blobs})
+	if splats.size() > 70:
+		splats.pop_front()
+
+
 func explosion(pos: Vector2, rad: float, dmg: float, src_team: int, src) -> void:
+	Sfx.play("boom", -2.0)
 	fx.ring(pos, rad, Color(2.0, 1.3, 0.4), 0.45)
 	fx.sparks(pos, Color(1.0, 0.7, 0.2), 14)
 	add_shake(4.0)
@@ -628,6 +653,10 @@ func explosion(pos: Vector2, rad: float, dmg: float, src_team: int, src) -> void
 func on_cell_died(c: Cell, killer) -> void:
 	cells.erase(c)
 	fx.burst(c.global_position, c.design.color, c.radius)
+	splat(c.global_position, c.design.color, c.radius)
+	Sfx.play("kill", 0.0 if c.is_boss else -3.0)
+	if killer != null and is_instance_valid(killer) and killer is Cell and killer.team == 0:
+		hitstop(0.3 if c.is_boss else 0.035)
 	if c == player:
 		ended = true
 		Run.hp = 0.0
@@ -737,6 +766,7 @@ func collect(p: Pickup) -> void:
 		"bio":
 			var v := int(round(p.value * (1.0 + float(player.stats["bio_pct"]) / 100.0)))
 			Run.biomass += v
+			Sfx.play("pickup", -12.0, 0.2)
 			if Run.add_mito_xp(v) > 0:
 				fx.ring(player.global_position, player.radius * 4.0, Color(0.6, 2.0, 1.6), 0.7)
 				fx.text(player.global_position + Vector2(0, -player.radius - 20), "Mitose!", Color(0.7, 2.0, 1.7), 22)
@@ -752,6 +782,7 @@ func collect(p: Pickup) -> void:
 			player.refresh_stats()
 			fx.ring(p.position, 50.0, Color(0.6, 2.0, 1.8), 0.4)
 		"part":
+			Sfx.play("level", -6.0)
 			Run.inventory.append(p.inst)
 			main.hud.toast("Neues Teil: " + PartDB.inst_title(p.inst), PartDB.rarity_color(int(p.inst["rarity"])))
 			fx.ring(p.position, 60.0, PartDraw.glow(PartDB.rarity_color(int(p.inst["rarity"])), 2.0), 0.5)
@@ -768,6 +799,13 @@ func _draw() -> void:
 		var ar: float = a["r"]
 		for k in 3:
 			draw_circle(a["p"], ar * (1.0 - k * 0.3), Color(c.r, c.g, c.b, 0.025))
+	# Spritzer
+	for sp in splats:
+		var sc: Color = sp["c"]
+		var sa: float = sp["a"]
+		for bl in sp["b"]:
+			draw_circle((sp["p"] as Vector2) + (bl[0] as Vector2), float(bl[1]), Color(sc.r * 0.7, sc.g * 0.7, sc.b * 0.7, sa * 0.45))
+			draw_circle((sp["p"] as Vector2) + (bl[0] as Vector2) * 0.95, float(bl[1]) * 0.5, Color(sc.r, sc.g, sc.b, sa * 0.3))
 	# Außerhalb der Schale: dunkler Labortisch
 	draw_arc(Vector2.ZERO, radius + 1000.0, 0, TAU, 160, Color(0.015, 0.02, 0.03), 1900.0)
 	# Glasrand der Petrischale

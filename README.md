@@ -39,6 +39,10 @@ Engine: **Godot 4.3+** (GDScript), Ziel: **Windows-Anwendung (.exe)**.
 
 **Editor:** LMT platzieren bzw. Teil aufnehmen · RMT entfernen · R/Mausrad drehen · S Symmetrie umschalten
 
+**Mitose-Auswahl:** Tasten 1–3 oder Klick · **Labortisch:** Klick, Tasten 1–n oder Pfeiltasten + Enter
+
+**Controller:** Linker Stick schwimmen · Rechter Stick zielen (feuert bei starkem Ausschlag) · RT Primärwaffen · LT/RB Puls · A/LB Sprint · X interagieren · Y nächste Probe · Start Pause
+
 ---
 
 ## Was im Prototyp schon funktioniert
@@ -90,6 +94,9 @@ Engine: **Godot 4.3+** (GDScript), Ziel: **Windows-Anwendung (.exe)**.
   - Start-Leben
   - Glück
   - Funktionen wie Evolutionsrezepte, Neu-Würfeln, dritter Ausgang, Erbgut und veredelte Startteile
+- **Spielgefühl:** Hitstop bei Kills, Krits, abgerissenen Teilen und Boss-Phasen, dazu Zytoplasma-Spritzer, die auf dem Agar liegen bleiben.
+- **Prozeduraler Sound:** Alle Effekte (Schuss, Biss, Treffer, Kill, Sprint, Explosion, Mine, Mitose …) werden beim Start synthetisiert. Die Musik entsteht live: Drone, Bass und Arpeggio in eigener Tonleiter und eigenem Tempo je Nährmedium. Im Kampf wird sie dichter, nach dem Säubern ruhiger. Musik und Soundeffekte lassen sich im Pausenmenü abschalten.
+- **Controller (Xbox-Belegung):** linker Stick bewegen, rechter Stick zielen und feuern, RT Primärwaffe, LT/RB Puls, A/LB Sprint, X interagieren, Y nächste Probe, Start Pause. Menüs, Mitose-Karten und der Labortisch (Steuerkreuz + A) funktionieren mit dem Controller. Der Zell-Editor braucht weiterhin die Maus.
 - **Gegner nutzen dasselbe Teilesystem** wie der Spieler. Sie werden pro Biom prozedural und meist symmetrisch gebaut.
 - **8 Gegnerrollen** mit eigenem Verhalten: **Rammer** (Sturmangriff mit Stachel und Frontpanzer), **Scharfschütze** (hält Abstand und zeigt seinen Schuss lange als Laserlinie an), **Schwärmer** (kleine, schnelle Gruppen), **Teiler** (spaltet sich beim Tod zweimal), **Panzer** (dicker Frontschild, also flankieren), **Heiler** (grüner Rand, heilt Verbündete in der Nähe, zuerst ausschalten), **Fänger** (Schüsse ziehen dich heran) und **Minenleger** (legt blinkende Minen, die bei Annäherung explodieren).
 - **Biom-Varianten:** Jedes Nährmedium mischt die Rollen anders und verändert sie. Thermo-Gegner haben Dornen und Chitin, Kryo-Gegner weichen aus, Säure-Gegner vergiften, Blut-Gegner haben Lebensraub, Ur-Gegner sind gepanzert.

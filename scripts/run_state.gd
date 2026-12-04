@@ -3,6 +3,7 @@ extends Node
 
 var active := false
 var autopilot := false  # nur für automatische Tests
+var using_pad := false  # Controller zuletzt benutzt
 var arch := "bakterie"
 var design: CellDesign
 var inventory: Array = []
@@ -81,6 +82,8 @@ func add_mito_xp(v: float) -> int:
 		mito_level += 1
 		gained += 1
 	pending_levels += gained
+	if gained > 0:
+		Sfx.play("level")
 	return gained
 
 
