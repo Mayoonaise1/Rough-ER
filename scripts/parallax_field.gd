@@ -9,6 +9,9 @@ var bg_col := Color(0.02, 0.08, 0.1)
 var foreground := false
 var t := 0.0
 var focus_override = null
+var agar: Node2D = null
+var agar_mat: ShaderMaterial = null
+const AGAR_SHADER := preload("res://assets/shaders/agar.gdshader")
 
 
 func setup(biome: Dictionary, fg: bool, seed_val: int) -> void:
@@ -17,6 +20,17 @@ func setup(biome: Dictionary, fg: bool, seed_val: int) -> void:
 	var rng := RandomNumberGenerator.new()
 	rng.seed = seed_val
 	var pal: Array = biome["pal"]
+	if not fg:
+		# Nährboden als Shader (Rauschen, Agar-Waben, Kaustik), liegt hinter allem
+		agar = Node2D.new()
+		agar.show_behind_parent = true
+		agar_mat = ShaderMaterial.new()
+		agar_mat.shader = AGAR_SHADER
+		agar_mat.set_shader_parameter("base_col", bg_col)
+		agar_mat.set_shader_parameter("tint_col", (pal[0] as Color))
+		agar.material = agar_mat
+		agar.draw.connect(func(): agar.draw_rect(Rect2(-3000, -2000, 6000, 4000), Color.WHITE))
+		add_child(agar)
 	if fg:
 		layers.append(_layer(rng, pal, 1.35, 14, 30.0, 110.0, 0.05, "soft"))
 		layers.append(_layer(rng, pal, 1.6, 30, 1.5, 3.0, 0.35, "dot"))
@@ -54,8 +68,11 @@ func _draw() -> void:
 		var cam := get_viewport().get_camera_2d()
 		if cam != null:
 			focus = cam.get_screen_center_position()
+	if agar != null:
+		agar.position = focus
+		agar_mat.set_shader_parameter("cam", focus)
+		agar.queue_redraw()
 	if not foreground:
-		draw_rect(Rect2(focus - Vector2(2600, 1600), Vector2(5200, 3200)), bg_col)
 		# Lichtstrahlen von oben (Kaustik-Look)
 		for i in 5:
 			var x: float = fposmod(i * 640.0 - focus.x * 0.05 + sin(t * 0.2 + i) * 80.0, 3200.0) - 1600.0
@@ -75,11 +92,15 @@ func _draw() -> void:
 			var r: float = it["r"]
 			match L["kind"]:
 				"soft":
-					for k in 4:
-						draw_circle(pos, r * (1.0 - k * 0.22), Color(c.r, c.g, c.b, alpha))
+					# unscharfe Schwebeteilchen: weiche Scheiben, im Vordergrund mit Bokeh-Rand
+					if foreground:
+						Vis.bokeh(self, pos, r, Color(c.r, c.g, c.b, alpha * 1.6))
+					else:
+						Vis.blob(self, pos, r, Color(c.r, c.g, c.b, alpha * 3.0))
 				"cellish":
-					draw_circle(pos, r, Color(c.r, c.g, c.b, alpha))
-					draw_arc(pos, r, 0, TAU, 20, Color(c.r, c.g, c.b, alpha * 2.0), 1.5, true)
-					draw_circle(pos + Vector2(r * 0.2, -r * 0.1), r * 0.3, Color(c.r, c.g, c.b, alpha * 2.5))
+					# entfernte, leicht unscharfe Zellen
+					Vis.blob(self, pos, r * 1.6, Color(c.r, c.g, c.b, alpha * 1.2))
+					draw_arc(pos, r, 0, TAU, 24, Color(c.r, c.g, c.b, alpha * 1.6), 1.2, true)
+					Vis.blob(self, pos + Vector2(r * 0.2, -r * 0.1), r * 0.45, Color(c.r, c.g, c.b, alpha * 2.5))
 				"dot":
 					draw_circle(pos, r, Color(c.r * 1.3, c.g * 1.3, c.b * 1.3, alpha))

@@ -276,14 +276,19 @@ static func draw_cell(ci: CanvasItem, d: CellDesign, t: float, opts: Dictionary 
 	var pts := d.outline(t)
 	var s := CellDesign.HEX
 	if opts.has("shadow"):
+		# weicher Kontaktschatten statt harter Kopie
 		var off: Vector2 = opts["shadow"]
-		var sh := PackedVector2Array()
-		for q in pts:
-			sh.append(q * 1.04 + off)
-		ci.draw_colored_polygon(sh, Color(0, 0, 0, 0.3))
+		var se := d.extent()
+		Vis.blob_ellipse(ci, off * 1.3, se * 1.45, se * 1.3, Color(0, 0, 0, 0.42))
 	var col: Color = d.color
 	if opts.has("tint"):
 		col = col.lerp(opts["tint"], 0.45)
+	if d.drug != "":
+		DrugDraw.draw(ci, d, col, t, opts)
+		return
+	if d.is_pill():
+		_draw_pill(ci, d, pts, col, t, opts)
+		return
 	var anims: Array = opts.get("anims", [])
 	# Weapon-Index pro Teil (für Animationen)
 	var widx := {}
@@ -304,14 +309,29 @@ static func draw_cell(ci: CanvasItem, d: CellDesign, t: float, opts: Dictionary 
 			ac = (def["col"] as Color).lerp(Color(0.8, 0.3, 1.0), 0.75).darkened(0.2 + sin(t * 8.0) * 0.15)
 		draw_part(ci, def["shape"], CellDesign.hex_to_px(int(p["q"]), int(p["r"])), CellDesign.dir_vec(int(p["rot"])),
 			ac, t, s, an)
-	# 2) Membran (durchscheinend, 2,5D-Verlauf)
-	ci.draw_colored_polygon(pts, Color(col.r * 0.6, col.g * 0.6, col.b * 0.6, 0.55))
-	var inner := PackedVector2Array()
-	for q in pts:
-		inner.append(q * 0.8 + Vector2(-s * 0.15, -s * 0.15))
-	ci.draw_colored_polygon(inner, Color(col.r, col.g, col.b, 0.28))
+	# 2) Membran (durchscheinend, Fresnel-artig: Rand dichter als die Mitte)
 	var st := d.style()
 	var ext0 := d.extent()
+	Vis.blob(ci, Vector2.ZERO, ext0 * 1.7, Color(col.r, col.g, col.b, 0.10))
+	ci.draw_colored_polygon(pts, Color(col.r * 0.45, col.g * 0.45, col.b * 0.5, 0.5))
+	var inner := PackedVector2Array()
+	for q in pts:
+		inner.append(q * 0.84 + Vector2(-s * 0.12, -s * 0.15))
+	ci.draw_colored_polygon(inner, Color(col.r * 0.8, col.g * 0.8, col.b * 0.8, 0.22))
+	Vis.blob(ci, Vector2(-ext0 * 0.15, -ext0 * 0.2), ext0 * 0.9, Color(col.r * 1.2, col.g * 1.2, col.b * 1.2, 0.16))
+	# Zytoplasma: treibende Körnchen
+	var ng := clampi(int(ext0 / 5.0), 6, 22)
+	for k in ng:
+		var ga: float = k * 2.39996 + t * 0.22 * float(k % 3 - 1)
+		var gr: float = ext0 * 0.15 + fposmod(k * 41.0 + sin(t * 0.7 + k) * 4.0, ext0 * 0.6)
+		ci.draw_circle(Vector2.from_angle(ga) * gr, 1.1 + float(k % 3) * 0.4, Color(col.r * 1.25, col.g * 1.25, col.b * 1.25, 0.28))
+	# Fresnel-Saum: mehrere nach innen verblassende Linien
+	for k in 3:
+		var band := PackedVector2Array()
+		var f: float = 1.0 - 0.045 * float(k + 1)
+		for q in pts:
+			band.append(q * f)
+		ci.draw_polyline(closed(band), Color(col.r, col.g, col.b, 0.22 - k * 0.06), 4.0 - k, true)
 	match st:
 		"rod":
 			var wall := PackedVector2Array()
@@ -356,18 +376,72 @@ static func draw_cell(ci: CanvasItem, d: CellDesign, t: float, opts: Dictionary 
 			pc, t, s, an)
 	# 4) Umriss und Glanzlicht
 	var rim: Color = opts.get("rim", glow(col.lightened(0.35), 1.35))
-	ci.draw_polyline(closed(pts), rim, 2.2, true)
+	ci.draw_polyline(closed(pts), Color(rim.r, rim.g, rim.b, 0.25), 5.0, true)
+	ci.draw_polyline(closed(pts), rim, 2.0, true)
 	if st == "rod":
 		for i in range(0, pts.size(), 2):
 			var nrm: Vector2 = pts[i].normalized()
 			ci.draw_line(pts[i], pts[i] + nrm * 5.0, Color(rim.r, rim.g, rim.b, 0.45), 1.0, true)
 	var ext := d.extent()
 	ci.draw_colored_polygon(ellipse(Vector2(-ext * 0.35, -ext * 0.4), ext * 0.28, ext * 0.14, -0.6, 12), Color(1, 1, 1, 0.12))
+	ci.draw_circle(Vector2(-ext * 0.42, -ext * 0.46), maxf(1.5, ext * 0.05), Color(1.3, 1.3, 1.3, 0.5))
 	var fl: float = opts.get("flash", 0.0)
 	if fl > 0.0:
 		ci.draw_colored_polygon(pts, Color(1.5, 1.5, 1.5, fl * 0.55))
 	if opts.get("arrows", false):
 		_draw_arrows(ci, d)
+
+
+## Medikament: glänzende, undurchsichtige Tablette oder Kapsel mit Prägung.
+static func _draw_pill(ci: CanvasItem, d: CellDesign, pts: PackedVector2Array, col: Color, t: float, opts: Dictionary) -> void:
+	var st := d.style()
+	var ext := d.extent()
+	var bb := Rect2()
+	for q in pts:
+		bb = bb.expand(q)
+	# Grundkörper mit Schattierung (dunkler Rand, helle Mitte)
+	ci.draw_colored_polygon(pts, col.darkened(0.35))
+	var mid := PackedVector2Array()
+	for q in pts:
+		mid.append(q * 0.9 + Vector2(-1.5, -2.0))
+	ci.draw_colored_polygon(mid, col.darkened(0.1))
+	var top := PackedVector2Array()
+	for q in pts:
+		top.append(q * 0.72 + Vector2(-3.0, -4.0))
+	ci.draw_colored_polygon(top, col)
+	if st == "capsule" and d.accent.a > 0.0:
+		# zweite Kapselhälfte
+		var half := PackedVector2Array([Vector2(bb.position.x - 2, bb.position.y - 2), Vector2(0, bb.position.y - 2),
+			Vector2(0, bb.end.y + 2), Vector2(bb.position.x - 2, bb.end.y + 2)])
+		var ac: Color = d.accent
+		for poly in Geometry2D.intersect_polygons(pts, half):
+			ci.draw_colored_polygon(poly, ac.darkened(0.3))
+		for poly in Geometry2D.intersect_polygons(mid, half):
+			ci.draw_colored_polygon(poly, ac.darkened(0.08))
+		for poly in Geometry2D.intersect_polygons(top, half):
+			ci.draw_colored_polygon(poly, ac)
+		# Nahtstelle (überlappende Kapselhälften)
+		ci.draw_line(Vector2(0, bb.position.y + 3), Vector2(0, bb.end.y - 3), Color(0, 0, 0, 0.35), 3.0, true)
+		ci.draw_line(Vector2(2, bb.position.y + 4), Vector2(2, bb.end.y - 4), Color(1, 1, 1, 0.25), 1.2, true)
+	if st == "tablet":
+		# Bruchkerbe
+		ci.draw_line(Vector2(-bb.size.x * 0.4, 0), Vector2(bb.size.x * 0.4, 0), Color(0, 0, 0, 0.28), 3.0, true)
+		ci.draw_line(Vector2(-bb.size.x * 0.4, 2), Vector2(bb.size.x * 0.4, 2), Color(1, 1, 1, 0.35), 1.0, true)
+		ci.draw_arc(Vector2.ZERO, ext * 0.92, 0, TAU, 48, Color(0, 0, 0, 0.12), 2.0, true)
+	if d.imprint != "":
+		var font := ThemeDB.fallback_font
+		var fs := int(clampf(ext * 0.32, 9.0, 22.0))
+		var sz := font.get_string_size(d.imprint, HORIZONTAL_ALIGNMENT_LEFT, -1, fs)
+		var tp := Vector2(-sz.x * 0.5 + (bb.size.x * 0.22 if st == "capsule" else 0.0), (-6.0 if st == "tablet" else fs * 0.35))
+		ci.draw_string(font, tp + Vector2(0, 1.5), d.imprint, HORIZONTAL_ALIGNMENT_LEFT, -1, fs, Color(1, 1, 1, 0.35))
+		ci.draw_string(font, tp, d.imprint, HORIZONTAL_ALIGNMENT_LEFT, -1, fs, col.darkened(0.55))
+	# Glanz der Beschichtung
+	ci.draw_colored_polygon(ellipse(Vector2(-bb.size.x * 0.18, -bb.size.y * 0.27), bb.size.x * 0.28, bb.size.y * 0.09, -0.1, 16), Color(1, 1, 1, 0.38))
+	ci.draw_circle(Vector2(bb.size.x * 0.2, -bb.size.y * 0.25), 2.5, Color(1.6, 1.6, 1.6, 0.7))
+	ci.draw_polyline(closed(pts), col.darkened(0.55), 2.0, true)
+	var fl: float = opts.get("flash", 0.0)
+	if fl > 0.0:
+		ci.draw_colored_polygon(pts, Color(1.5, 1.5, 1.5, fl * 0.55))
 
 
 static func arrow(ci: CanvasItem, from: Vector2, to: Vector2, c: Color, width: float) -> void:

@@ -224,6 +224,11 @@ const NOTES := {
 	"colony": "Die Tochterzellen trennen sich nicht mehr. Eine Kolonie entsteht.",
 	"multicell": "Vielzelligkeit! Die Kolonie arbeitet als ein Organismus.",
 	"kaperer": "Kaperer-Phagen injizieren ihr Erbgut in fremde Organellen und legen sie lahm. Sie zuerst bekämpfen.",
+	"drug_penicillin": "Penicillin (1928, Alexander Fleming) blockiert den Aufbau der bakteriellen Zellwand. Viren haben keine Zellwand, deshalb hilft es gegen sie nicht.",
+	"drug_paracetamol": "Paracetamol lindert Schmerzen und senkt Fieber. In hoher Dosis entsteht in der Leber das giftige Abbauprodukt NAPQI.",
+	"drug_ibuprofen": "Ibuprofen hemmt die Enzyme COX-1 und COX-2 und damit Entzündungsbotenstoffe. Es wirkt schmerzstillend und entzündungshemmend.",
+	"drug_aciclovir": "Aciclovir wird nur in virusinfizierten Zellen aktiviert und stoppt dort die Vermehrung des Erbguts. Gegen Bakterien wirkt es nicht.",
+	"drug_cortison": "Cortison dämpft das Immunsystem. Entzündungen klingen ab, aber Erreger haben es leichter.",
 	"fusion_error": "Fusionsfehler: Die Replikation ist nicht fehlerfrei. Manchmal schadet die Mutation, selten hilft sie.",
 }
 

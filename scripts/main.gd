@@ -3,6 +3,7 @@ extends Node
 
 var ui_layer: CanvasLayer
 var hud_layer: CanvasLayer
+var ui_head_font: Font = null
 var hud: Hud
 var arena: Arena = null
 var editor: CellEditor = null
@@ -25,6 +26,17 @@ func _ready() -> void:
 	_setup_input()
 	_setup_env()
 	ui_theme = _make_theme()
+	# Mikroskop-Nachbearbeitung: Okular-Vignette, chromatische Aberration, Körnung
+	var post_layer := CanvasLayer.new()
+	post_layer.layer = 4
+	add_child(post_layer)
+	var post := ColorRect.new()
+	post.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	post.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var pm := ShaderMaterial.new()
+	pm.shader = preload("res://assets/shaders/post.gdshader")
+	post.material = pm
+	post_layer.add_child(post)
 	hud_layer = CanvasLayer.new()
 	hud_layer.layer = 5
 	add_child(hud_layer)
@@ -132,15 +144,30 @@ func _setup_env() -> void:
 func _make_theme() -> Theme:
 	var th := Theme.new()
 	th.default_font_size = 18
+	var fv := FontVariation.new()
+	fv.base_font = load("res://assets/fonts/Exo2.ttf")
+	fv.variation_opentype = {TextServerManager.get_primary_interface().name_to_tag("wght"): 560}
+	th.default_font = fv
+	ThemeDB.fallback_font = fv
+	var head := FontVariation.new()
+	head.base_font = fv.base_font
+	head.variation_opentype = {TextServerManager.get_primary_interface().name_to_tag("wght"): 760}
+	ui_head_font = head
 	var normal := StyleBoxFlat.new()
 	normal.bg_color = Color(0.06, 0.16, 0.2, 0.95)
 	normal.border_color = Color(0.25, 0.75, 0.7, 0.7)
 	normal.set_border_width_all(2)
 	normal.set_corner_radius_all(10)
 	normal.set_content_margin_all(10)
+	normal.shadow_color = Color(0.0, 0.0, 0.0, 0.35)
+	normal.shadow_size = 6
+	normal.shadow_offset = Vector2(0, 3)
 	var hover := normal.duplicate() as StyleBoxFlat
 	hover.bg_color = Color(0.1, 0.28, 0.32, 0.95)
 	hover.border_color = Color(0.45, 1.0, 0.9)
+	hover.shadow_color = Color(0.3, 1.0, 0.9, 0.35)
+	hover.shadow_size = 12
+	hover.shadow_offset = Vector2.ZERO
 	var pressed := normal.duplicate() as StyleBoxFlat
 	pressed.bg_color = Color(0.15, 0.4, 0.4, 0.95)
 	pressed.border_color = Color(0.6, 1.0, 0.95)
@@ -161,8 +188,16 @@ func _make_theme() -> Theme:
 	panel.set_border_width_all(2)
 	panel.set_corner_radius_all(16)
 	panel.set_content_margin_all(22)
+	panel.shadow_color = Color(0.0, 0.0, 0.0, 0.5)
+	panel.shadow_size = 18
+	panel.shadow_offset = Vector2(0, 6)
+	panel.border_blend = true
 	th.set_stylebox("panel", "PanelContainer", panel)
 	th.set_color("font_color", "Label", Color(0.85, 0.95, 1.0))
+	th.set_color("font_outline_color", "Label", Color(0.0, 0.03, 0.05, 0.8))
+	th.set_constant("outline_size", "Label", 3)
+	th.set_color("font_outline_color", "Button", Color(0.0, 0.03, 0.05, 0.6))
+	th.set_constant("outline_size", "Button", 2)
 	return th
 
 
@@ -239,6 +274,10 @@ func _label(parent: Control, text: String, size: int = 18, col: Color = Color(0.
 	l.text = text
 	l.add_theme_font_size_override("font_size", size)
 	l.add_theme_color_override("font_color", col)
+	if size >= 26 and ui_head_font != null:
+		l.add_theme_font_override("font", ui_head_font)
+		l.add_theme_constant_override("outline_size", 6)
+		l.add_theme_color_override("font_outline_color", Color(col.r * 0.15, col.g * 0.25, col.b * 0.3, 0.9))
 	if center:
 		l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART

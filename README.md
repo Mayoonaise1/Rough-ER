@@ -119,7 +119,25 @@ Engine: **Godot 4.7** (GDScript), Ziel: **Windows-Anwendung (.exe)**.
 - **9 Gegnerrollen** mit eigenem Verhalten (die neunte, die Kaperer-Phage, ist oben beschrieben): **Rammer** (Sturmangriff mit Stachel und Frontpanzer), **Scharfschütze** (hält Abstand und zeigt seinen Schuss lange als Laserlinie an), **Schwärmer** (kleine, schnelle Gruppen), **Teiler** (spaltet sich beim Tod zweimal), **Panzer** (dicker Frontschild, also flankieren), **Heiler** (grüner Rand, heilt Verbündete in der Nähe, zuerst ausschalten), **Fänger** (Schüsse ziehen dich heran) und **Minenleger** (legt blinkende Minen, die bei Annäherung explodieren).
 - **Biom-Varianten:** Jedes Nährmedium mischt die Rollen anders und verändert sie. Thermo-Gegner haben Dornen und Chitin, Kryo-Gegner weichen aus, Säure-Gegner vergiften, Blut-Gegner haben Lebensraub, Ur-Gegner sind gepanzert.
 - **6 handgemachte Bosse mit 3 Phasen:** Ur-Amöbe (Schwärme, Teilzellen, Fressrausch), Schlotwurm (Rammen, glühende Minen, sprengt seinen Panzer ab), Frostdiatomee (Eis-Novas, Fänger, Eissturm), Prionenkönigin (Teiler, Säureminen, Regeneration), Makrophage (Heiler, Fangschüsse, Fressrausch) und Der Erste (alles zusammen). Novas werden mit einem gelben Ring angekündigt. Champions (siegreiche Zellen) können weiterhin an Stelle des Bosses erscheinen.
-- **Look:** Top-down mit 2,5D-Schatten, durchscheinenden Membranen, HDR-Glow, mehrschichtiger Parallaxe (Hintergrund und Vordergrund), Lichtstrahlen und wabernder Membran.
+- **Medikamenten-Bosse:** In etwa 40 % der Bossräume dosiert die Laborantin statt eines Bosses ein Medikament in die Probe. Jedes Medikament ist ein fremdartiges, leuchtendes Mikro-Wesen im Stil der Zellen (durchscheinend, mit Zelleinschlüssen). Es hat ein eigenes Angriffsmuster mit klarer Vorwarnung und einer Lücke, die man lesen lernt. Medikamente haben 1,5-faches Leben.
+
+  | Medikament | Gestalt und Muster | Besonderheit |
+  |---|---|---|
+  | Penicillin | **Sporengarten:** Ein blassgrünes Myzel wächst vom Schalenrand ein. Die Pinsel leuchten nacheinander auf und setzen gebogene Sporenvorhänge frei. Wo ein Pinsel dunkel bleibt, ist der Durchschlupf. | Treffer reißen Teile dreimal so schnell ab. Gegen Viren und Phagen fast wirkungslos. |
+  | Paracetamol | **Perlmuttrochen:** Jeder Flügelschlag sendet einen betäubenden Ring. Die Öffnung jedes Rings ist gegenüber dem vorigen versetzt, deshalb weicht man auf einer Spiralbahn aus. | Kühlt ab Phase 2 die Schale. Bei Überdosis entstehen giftige NAPQI-Pfützen. |
+  | Ibuprofen | **Glutkreisel:** Drei Sichelmembranen rotieren um einen Bernsteinkern. Kurz vor dem Vorstoß glüht eine Sichel auf, und ihre Ausrichtung verrät die Stoßrichtung. | Hemmt in der Nähe deinen Schaden um 30 % und ist immun gegen Gift. |
+  | Aciclovir | **Echonatter:** Ein blauviolettes Band schnellt im Zickzack und hinterlässt Nachbilder. Beim Angriff läuft ein Lichtimpuls die alte Spur rückwärts ab. | Antivirale Pulse töten Klone und Minions. Besonders stark gegen Viren und Phagen. |
+  | Cortison | **Wabenfestung:** Goldene Sechseckplatten umschließen einen magentafarbenen Kern. Gepanzert nimmt sie nur 15 % Schaden. Schwärmen die Platten zur Schalenwand aus, liegt der Kern frei (160 % Schaden), bis der Panzer zurückkehrt. | Heilt und stärkt regelmäßig ihre Begleiter. |
+
+  Jedes Medikament hinterlässt eine Notiz im Laborjournal.
+- **Tab-Schutz:** Liegen beim Weiterziehen noch ungenutzte Dinge in der Schale (Evolutionsknoten, Truhe, Mutagen, Sporenkapsel oder Teile im Inventar), warnt der erste Tab-Druck und zählt sie auf. Der zweite Druck zieht trotzdem weiter und sammelt vorher alle liegende Beute ein.
+- **Look:**
+  - **Mikroskop-Optik:** ein Nachbearbeitungs-Shader legt eine runde Okular-Vignette, Farbsäume am Rand (chromatische Aberration) und leichtes Filmkorn über die Welt.
+  - **Hintergrund:** ein Agar-Shader erzeugt Nährboden-Struktur, Waben und Lichtkaustik. Die Parallaxe-Ebenen zeigen unscharfe Teilchen, im Vordergrund als Bokeh.
+  - **Membranen:** dichter Fresnel-Saum, Zytoplasma-Körnchen, Farbhof, weicher Kontaktschatten und Glanzpunkt.
+  - **Weitere Elemente:** Hindernisse mit weichem Schatten, Verlauf und Glanz. Funken und Spritzer werden als weiche, leuchtende Partikel gezeichnet.
+  - **Bestehende Basis:** HDR-Glow, mehrschichtige Parallaxe, Lichtstrahlen und wabernde Membranen.
+  - **Oberfläche:** Schrift Exo 2 (SIL Open Font License, `assets/fonts/OFL-Exo2.txt`), Titel mit Kontur, Schaltflächen mit Leuchtschatten.
 
 ## Projektstruktur
 
@@ -139,7 +157,12 @@ scripts/
   run_state.gd         Zustand des aktuellen Laufs, Wegwahl
   main.gd              Menüs, Laborjournal, Kryo-Archiv, Stammbaum, Pause, Ablauf
   lineage_tree.gd      Zeichnet den Stammbaum
+  drug_draw.gd         Gestalt der Medikamenten-Bosse
+  drug_ai.gd           Angriffsmuster der Medikamenten-Bosse
+  vis.gd               Weiche Texturen (Blobs, Bokeh) für Partikel und Schatten
   hud.gd, fx_layer.gd, parallax_field.gd, projectile.gd, pickup.gd, interactable.gd, cell_preview.gd
+assets/shaders/        agar.gdshader (Nährboden), post.gdshader (Okular-Nachbearbeitung)
+assets/fonts/          Exo 2 (OFL)
 ```
 
 **Neue Teile hinzufügen:** Einen Eintrag in `PARTS` in `scripts/part_db.gd` ergänzen. Waffentypen: `spike`, `melee`, `shooter`, `pulse`, `aura`, `spawner`, `dash`. Werte-Schlüssel stehen in `STAT_NAMES`. Für eine eigene Optik eine `shape` in `part_draw.gd` anlegen.
@@ -182,6 +205,6 @@ Spore-Kreativität trifft Dead-Cells-Tempo. Jeder Lauf beginnt mit einer simplen
 godot --path . res://tests/autoplay.tscn -- <ausgabeordner>
 ```
 
-Mit `-- <ausgabeordner> e6` läuft nur der kurze Abschnitt zu Phage, Stammbaum, Nachfahren, Sporenkapsel und Zellcodes, mit `e7` nur Endosymbiose, Kolonie, Vielzelligkeit, Mutationsfehler und Kaperer-Phagen.
+Mit `-- <ausgabeordner> e6` läuft nur der kurze Abschnitt zu Phage, Stammbaum, Nachfahren, Sporenkapsel und Zellcodes, mit `e7` nur Endosymbiose, Kolonie, Vielzelligkeit, Mutationsfehler und Kaperer-Phagen, mit `e8` nur die fünf Medikamenten-Bosse (zuerst als Galerie) und der Tab-Schutz, mit `gal` nur die Galerie.
 
 Der Testordner ist vom Windows-Export ausgeschlossen.

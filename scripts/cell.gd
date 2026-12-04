@@ -77,6 +77,7 @@ var role := ""
 var split_gen := 0
 var ability_t := 1.5
 var boss_def := ""
+var drug_ai: DrugAI = null  # eigene Angriffsmuster der Medikamenten-Bosse
 var boss_phase := 0
 var abil_t := {}
 var nova_warn := 0.0
@@ -221,6 +222,10 @@ func _physics_process(delta: float) -> void:
 			_role_tick(delta)
 			if boss_def != "":
 				_boss_tick(delta)
+				if design.drug != "":
+					if drug_ai == null:
+						drug_ai = DrugAI.new(self, design.drug)
+					drug_ai.tick(delta)
 		var res: Array = _ai_attack(delta, bool(r[2]), bool(r[3]), bool(r[4]))
 		fire_p = res[0]
 		fire_s = res[1]
@@ -240,7 +245,10 @@ func _physics_process(delta: float) -> void:
 		rotation = turn_toward(rotation, aim, design.turn_rate() * delta * (0.35 if windup > 0.0 else 1.0))
 	if engulf_target != null:
 		move *= 0.75
-	_move(move, delta)
+	if drug_ai != null and drug_ai.driving and stun_t <= 0.0:
+		drug_ai.drive(delta)
+	else:
+		_move(move, delta)
 	if pending_pulse > 0.0:
 		pending_pulse_t -= delta
 		if pending_pulse_t <= 0.0:
@@ -485,6 +493,9 @@ func deal(h, base: float, extra: Dictionary = {}) -> void:
 	if h == null or not is_instance_valid(h) or h.dead:
 		return
 	var dmg: float = base * dmg_mult * (1.0 + float(stats["dmg_pct"]) / 100.0)
+	if team == 0 and arena.boss != null and is_instance_valid(arena.boss) and not arena.boss.dead and arena.boss.boss_def != "":
+		if bool(PartDB.boss_def(arena.boss.boss_def).get("suppress", false)) and global_position.distance_to(arena.boss.global_position) < 340.0:
+			dmg *= 0.7
 	var crit: bool = randf() * 100.0 < float(stats["crit"]) + float(extra.get("crit", 0.0))
 	if crit:
 		dmg *= 2.0
@@ -537,8 +548,20 @@ func take_damage(dmg: float, src, crit: bool = false, contact: bool = false, qui
 		d *= 1.0 + float(infect_owner.stats["infect_amp"]) / 100.0
 	if is_player and arch == "bakterie":
 		d = _resist_hit(d, kind)
+	if is_player and src != null and is_instance_valid(src) and src is Cell:
+		var bsrc = src
+		if bsrc.minion_owner != null and is_instance_valid(bsrc.minion_owner):
+			bsrc = bsrc.minion_owner
+		if bsrc.boss_def != "":
+			var bdd: Dictionary = PartDB.boss_def(bsrc.boss_def)
+			if arch in bdd.get("weak_vs", []):
+				d *= 0.4
+			elif arch in bdd.get("strong_vs", []):
+				d *= 1.4
 	if team == 1:
 		d *= Run.pressure_mult(kind)
+		if drug_ai != null:
+			d *= drug_ai.dmg_mult()
 		if arena.stain_t > 0.0:
 			d *= 1.25
 	if kind == "contact" or kind == "proj":
@@ -605,7 +628,10 @@ func _part_hit(d: float, src) -> float:
 	if def["cat"] == "defense":
 		out = d * 0.7
 	var ph: float = float(part_hp.get(best, PartDB.part_max_hp(inst) * (1.6 if is_boss else (2.0 if is_player else 1.0))))
-	ph -= d * (0.35 if is_player else 0.9) * (1.0 + float(stats["frag_pct"]) / 100.0)
+	var wb := 1.0
+	if src != null and is_instance_valid(src) and src is Cell and src.boss_def != "" and bool(PartDB.boss_def(src.boss_def).get("wallbreak", false)):
+		wb = 3.0
+	ph -= d * (0.35 if is_player else 0.9) * (1.0 + float(stats["frag_pct"]) / 100.0) * wb
 	part_hp[best] = ph
 	if ph <= 0.0:
 		_break_part(best)
@@ -660,6 +686,8 @@ func _try_cheat_death() -> bool:
 
 
 func apply_poison(dps: float, src) -> void:
+	if boss_def != "" and bool(PartDB.boss_def(boss_def).get("suppress", false)):
+		return
 	poison_dps += dps
 	poison_t = 3.0
 	if src != null:
@@ -781,6 +809,8 @@ func die(killer) -> void:
 	if dead:
 		return
 	dead = true
+	if drug_ai != null:
+		drug_ai.cleanup()
 	if engulf_target != null and is_instance_valid(engulf_target):
 		engulf_target.engulfed_by = null
 		engulf_target.z_index = 0
@@ -953,7 +983,7 @@ func _role_tick(delta: float) -> void:
 
 
 func _boss_tick(delta: float) -> void:
-	var phases: Array = PartDB.BOSS_DEFS[boss_def]["phases"]
+	var phases: Array = PartDB.boss_def(boss_def)["phases"]
 	if boss_phase + 1 < phases.size() and hp / max_hp <= float(phases[boss_phase + 1]["at"]):
 		_enter_phase(boss_phase + 1)
 	var ph: Dictionary = phases[boss_phase]
@@ -961,7 +991,7 @@ func _boss_tick(delta: float) -> void:
 		nova_warn -= delta
 		if nova_warn <= 0.0:
 			_nova()
-	for key in ["summon", "nova", "mines"]:
+	for key in ["summon", "nova", "mines", "numb", "napqi", "antiviral", "buff"]:
 		if not ph.has(key):
 			continue
 		var interval: float = float(ph[key][1]) if key == "summon" else float(ph[key])
@@ -988,12 +1018,59 @@ func _boss_tick(delta: float) -> void:
 				Sfx.play("warn", -3.0)
 			"mines":
 				arena.spawn_mine(global_position + Vector2.from_angle(randf() * TAU) * radius * 1.3, team, 12.0 + 12.0 * dmg_mult, self)
+			"numb":
+				# Betäubungszone dort, wo der Spieler gerade ist
+				var tg = arena.player
+				if tg != null and is_instance_valid(tg) and not tg.dead:
+					arena.add_zone("numb", tg.global_position + tg.vel * 0.4, 150.0, 6.0)
+			"napqi":
+				var tg2 = arena.player
+				if tg2 != null and is_instance_valid(tg2) and not tg2.dead:
+					arena.add_zone("napqi", tg2.global_position + Vector2.from_angle(randf() * TAU) * 90.0, 110.0, 7.0, 6.0 * dmg_mult)
+			"antiviral":
+				_antiviral_pulse()
+			"buff":
+				_cortison_buff()
+
+
+## Aciclovir: Puls, der Klone, Wirte und Tochterzellen des Spielers zerstört.
+func _antiviral_pulse() -> void:
+	var r := 560.0
+	Sfx.play("pulse", -2.0)
+	arena.fx.ring(global_position, r, Color(0.5, 0.9, 2.2), 0.6)
+	var hit := 0
+	for c in arena.cells.duplicate():
+		if c.team == 0 and c.is_minion and not c.dead and c.global_position.distance_to(global_position) < r:
+			c.take_damage(c.max_hp * 0.65 + 10.0, self, false, false, false, "area")
+			hit += 1
+	if hit > 0:
+		arena.fx.text(global_position + Vector2(0, -radius - 30), "Replikation gehemmt!", Color(0.6, 1.0, 2.0), 18)
+
+
+## Cortison: Begleiter heilen und regenerieren dauerhaft etwas.
+func _cortison_buff() -> void:
+	var n := 0
+	for c in arena.cells:
+		if c.team == team and c != self and not c.dead:
+			c.heal(c.max_hp * 0.35)
+			c.regen_pct = minf(0.04, c.regen_pct + 0.01)
+			c.repair_parts()
+			arena.fx.ring(c.global_position, c.radius * 1.8, Color(2.0, 1.7, 0.6), 0.4)
+			n += 1
+	if n > 0:
+		arena.fx.text(global_position + Vector2(0, -radius - 30), "Cortison-Schub!", Color(2.0, 1.7, 0.6), 18)
+
+
+func repair_parts() -> void:
+	if design.repair_all() > 0:
+		part_hp.clear()
+		refresh_stats()
 
 
 func _enter_phase(i: int) -> void:
 	boss_phase = i
 	abil_t.clear()
-	var ph: Dictionary = PartDB.BOSS_DEFS[boss_def]["phases"][i]
+	var ph: Dictionary = PartDB.boss_def(boss_def)["phases"][i]
 	if str(ph.get("text", "")) != "":
 		arena.main.hud.toast(ph["text"], Color(1.0, 0.55, 0.4))
 	arena.fx.ring(global_position, radius * 3.0, Color(2.0, 0.8, 0.4), 0.7)
@@ -1006,6 +1083,9 @@ func _enter_phase(i: int) -> void:
 		dmg_mult *= 1.2
 	if ph.get("pull", false):
 		pull_shots = true
+	if ph.get("cool", false):
+		arena.temp_speed = 0.8
+		arena.event_label = "Fieber gesenkt: Die Probe kühlt ab (alle Zellen träge)"
 	if float(ph.get("heal", 0.0)) > 0.0:
 		heal(max_hp * float(ph["heal"]))
 	if ph.get("shed", false):
@@ -1147,6 +1227,16 @@ func _draw() -> void:
 		opts["rim"] = Color(2.0, 0.5 + 0.5 * (1.0 - wk), 0.3)
 	if role == "heiler" and not opts.has("rim"):
 		opts["rim"] = Color(0.5, 2.0, 0.7)
+	if design.drug != "":
+		# Medikamenten-Kreaturen: Gesicht bleibt aufrecht, Blick folgt dem Spieler
+		opts["rot"] = rotation
+		opts["hpk"] = hp / maxf(max_hp, 1.0)
+		opts["phase"] = boss_phase
+		opts["angry"] = windup > 0.0 or nova_warn > 0.0
+		if drug_ai != null:
+			drug_ai.draw_opts(opts)
+		if arena != null and arena.player != null and is_instance_valid(arena.player):
+			opts["look"] = (arena.player.global_position - global_position).normalized()
 	PartDraw.draw_cell(self, design, t, opts)
 	if nova_warn > 0.0:
 		var nk: float = 1.0 - nova_warn / 0.7

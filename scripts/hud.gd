@@ -121,7 +121,7 @@ func _draw_arch_info(p, y: float) -> void:
 func _draw() -> void:
 	if arena == null or not is_instance_valid(arena):
 		return
-	_draw_vignette()
+	pass  # Vignette jetzt im Post-Shader
 	var p = arena.player
 	var vs := size
 	if p != null and is_instance_valid(p):
@@ -177,7 +177,14 @@ func _draw() -> void:
 		_text(Vector2(vs.x * 0.5, vs.y - 78), boss.display_name, 20, Color(1.0, 0.75, 0.5), true)
 	if arena.cleared and not arena.ended and arena.prompt == "":
 		var pa: float = 0.65 + sin(t * 3.0) * 0.35
-		_text(Vector2(vs.x * 0.5, vs.y - 110), "Probe abgeschlossen  ·  [Tab] Nächste Probe unters Mikroskop", 22, Color(0.6, 1.0, 0.9, pa), true)
+		if arena.leave_confirm_t > 0.0:
+			_text(Vector2(vs.x * 0.5, vs.y - 196), "Noch nicht alles genutzt:", 20, Color(1.0, 0.8, 0.4), true)
+			for i in arena.leave_reasons.size():
+				_text(Vector2(vs.x * 0.5, vs.y - 172 + i * 20), "• " + str(arena.leave_reasons[i]), 16, Color(1.0, 0.85, 0.6), true)
+			_text(Vector2(vs.x * 0.5, vs.y - 110), "[Tab] erneut: trotzdem weiter  ·  [E] am Evolutionsknoten: Zelle bearbeiten", 22, Color(1.0, 0.75, 0.4, pa), true)
+		else:
+			var unused: bool = not arena.unused_things().is_empty()
+			_text(Vector2(vs.x * 0.5, vs.y - 110), "Probe abgeschlossen  ·  " + ("[E] Evolutionsknoten besuchen  ·  " if unused else "") + "[Tab] Nächste Probe unters Mikroskop", 22, Color(0.6, 1.0, 0.9, pa), true)
 	# Interaktion
 	if arena.prompt != "":
 		_text(Vector2(vs.x * 0.5, vs.y - 140), arena.prompt, 20, Color(1.0, 1.0, 0.8), true)

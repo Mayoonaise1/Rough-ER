@@ -78,9 +78,10 @@ func _draw() -> void:
 			"ring":
 				draw_arc(it["p"], float(it["r"]) * (1.0 - k * 0.6), 0, TAU, 40, Color(c.r, c.g, c.b, k), 3.0 * k + 1.0, true)
 			"spark":
-				draw_circle(it["p"], float(it["s"]) * k, Color(c.r * 1.5, c.g * 1.5, c.b * 1.5, k))
+				Vis.blob(self, it["p"], float(it["s"]) * k * 3.0, Color(c.r * 1.6, c.g * 1.6, c.b * 1.6, k * 0.7))
+				draw_circle(it["p"], float(it["s"]) * k * 0.7, Color(c.r * 2.0, c.g * 2.0, c.b * 2.0, k))
 			"blob":
-				draw_circle(it["p"], float(it["s"]) * k, Color(c.r, c.g, c.b, k * 0.8))
+				Vis.blob(self, it["p"], float(it["s"]) * k * 1.8, Color(c.r, c.g, c.b, k * 0.75))
 			"text":
 				var s: String = it["txt"]
 				var sz := font.get_string_size(s, HORIZONTAL_ALIGNMENT_LEFT, -1, int(it["size"]))

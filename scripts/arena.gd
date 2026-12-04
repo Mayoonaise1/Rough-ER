@@ -26,6 +26,9 @@ var fx: FxLayer
 var ents: Node2D
 var interactables: Array = []
 var symbiosis_used := false
+var leave_confirm_t := 0.0
+var zones: Array = []  # Betäubungs- und Giftzonen von Medikamenten-Bossen
+var leave_reasons: Array = []
 var waves_left := 0
 var pending_splits := 0
 var splats: Array = []
@@ -319,22 +322,41 @@ func _spawn_boss() -> void:
 	var d: CellDesign
 	var champ = null
 	var chance: float = 0.5 if info["biome"] == "kern" else 0.2
-	if rng.randf() < chance:
+	if rng.randf() < chance and str(info.get("drug", "")) == "":
 		champ = Meta.pick_champion(rng)
 	var name_txt: String = biome["boss"]
+	var def_id := ""
+	var drug := str(info.get("drug", ""))
+	if drug == "" and champ == null and rng.randf() < 0.4:
+		drug = PartDB.DRUG_BOSSES[rng.randi() % PartDB.DRUG_BOSSES.size()]
 	if champ != null:
 		d = CellDesign.from_dict(champ["design"])
 		name_txt = "Champion: " + d.cell_name
+	elif PartDB.DRUG_DEFS.has(drug):
+		def_id = drug
+		d = PartDB.gen_handmade_boss(drug, diff, rng)
+		name_txt = d.cell_name
+		var dd: Dictionary = PartDB.DRUG_DEFS[drug]
+		main.hud.toast("Die Laborantin dosiert %s (%s) in die Probe!" % [dd["name"], dd["kind"]], Color(1.0, 0.8, 0.5))
+		main.hud.toast(str(dd["desc"]), Color(0.85, 0.85, 0.95))
+		if Run.arch in dd.get("weak_vs", []):
+			main.hud.toast("Gegen dich wirkt %s kaum (−60 %% Schaden)." % dd["name"], Color(0.6, 1.0, 0.7))
+		elif Run.arch in dd.get("strong_vs", []):
+			main.hud.toast("%s wirkt gegen dich besonders stark (+40 %% Schaden)!" % dd["name"], Color(1.0, 0.5, 0.45))
+		Meta.add_note("drug_" + drug)
 	elif PartDB.BOSS_DEFS.has(info["biome"]):
+		def_id = info["biome"]
 		d = PartDB.gen_handmade_boss(info["biome"], diff, rng)
 	else:
 		d = PartDB.gen_boss_design(info["biome"], diff, rng)
 	var hpm: float = 3.2 + diff * 0.55
 	if champ != null:
 		hpm *= 1.6
+	if def_id != "" and PartDB.DRUG_DEFS.has(def_id):
+		hpm *= 1.5
 	boss = _spawn_enemy(d, Vector2(0, -radius * 0.35), {"boss": true, "hp_mult": hpm, "dmg_mult": 0.7 + diff * 0.1,
 		"scale": 1.7, "speed_mult": 0.72, "name": name_txt, "spawn_delay": 1.5,
-		"boss_def": info["biome"] if champ == null and PartDB.BOSS_DEFS.has(info["biome"]) else ""})
+		"boss_def": def_id})
 	boss.set_meta("champion", champ != null)
 	main.hud.toast("AUFFÄLLIGE PROBE: %s" % name_txt, Color(1.0, 0.5, 0.4))
 
@@ -406,8 +428,100 @@ func _process(delta: float) -> void:
 	_tick_events(delta)
 	_check_interact()
 	_boss_logic()
+	leave_confirm_t = maxf(0.0, leave_confirm_t - delta)
+	_tick_zones(delta)
 	if cleared and Input.is_action_just_pressed("next_sample"):
-		main.open_lab_table(Run.exits_after(info))
+		try_leave()
+
+
+## Zone: kündigt sich 1 s lang an, wirkt dann für die Lebensdauer.
+func add_zone(kind: String, pos: Vector2, r: float, life: float, dps: float = 0.0) -> void:
+	pos = pos.limit_length(radius - r * 0.5)
+	zones.append({"k": kind, "p": pos, "r": r, "life": life, "t": 0.0, "dps": dps})
+	Sfx.play("warn", -8.0)
+
+
+func _tick_zones(delta: float) -> void:
+	if zones.is_empty():
+		return
+	var keep: Array = []
+	for z in zones:
+		z["t"] = float(z["t"]) + delta
+		if float(z["t"]) > float(z["life"]) or cleared:
+			continue
+		keep.append(z)
+		if float(z["t"]) < 1.0:
+			continue
+		for c in cells:
+			if c.team != 0 or c.dead or c.global_position.distance_to(z["p"]) > float(z["r"]) + c.radius * 0.5:
+				continue
+			match z["k"]:
+				"numb":
+					c.slow_t = maxf(c.slow_t, 0.15)
+				"napqi":
+					c.take_damage(float(z["dps"]) * delta, boss, false, false, true, "poison")
+	zones = keep
+
+
+func _draw_zones() -> void:
+	for z in zones:
+		var zt: float = z["t"]
+		var p: Vector2 = z["p"]
+		var r: float = z["r"]
+		var fade: float = clampf(float(z["life"]) - zt, 0.0, 1.0)
+		var col := Color(0.75, 0.85, 1.0) if z["k"] == "numb" else Color(0.7, 1.0, 0.25)
+		if zt < 1.0:
+			draw_arc(p, r, 0, TAU, 48, Color(col.r * 2.0, col.g * 2.0, col.b * 2.0, 0.3 + zt * 0.5), 2.0, true)
+			draw_circle(p, r * zt, Color(col.r, col.g, col.b, 0.08))
+			continue
+		draw_circle(p, r, Color(col.r, col.g, col.b, 0.13 * fade))
+		for k in 3:
+			var rr: float = r * fposmod(zt * 0.35 + k / 3.0, 1.0)
+			draw_arc(p, rr, 0, TAU, 40, Color(col.r * 1.6, col.g * 1.6, col.b * 1.6, 0.25 * fade), 1.5, true)
+		draw_arc(p, r, 0, TAU, 48, Color(col.r * 1.8, col.g * 1.8, col.b * 1.8, 0.55 * fade), 2.0, true)
+
+
+## Was in dieser Probe noch ungenutzt ist (Evo-Knoten, Inventar, Zyste …).
+func unused_things() -> Array:
+	var out: Array = []
+	for it in interactables:
+		if not is_instance_valid(it) or it.used:
+			continue
+		match it.kind:
+			"evo":
+				if it.data.get("heal", false):
+					out.append("Evolutionsknoten noch nicht besucht")
+			"chest":
+				out.append("Zyste noch nicht geöffnet")
+			"mutagen":
+				out.append("Mutagen liegt noch da")
+			"capsule":
+				out.append("Sporenkapsel noch nicht geborgen")
+	if not Run.inventory.is_empty():
+		out.append("%d Teil(e) im Inventar noch nicht angebaut" % Run.inventory.size())
+	return out
+
+
+## Tab: Probe verlassen. Ist noch etwas ungenutzt, muss Tab ein zweites Mal gedrückt werden.
+func try_leave() -> void:
+	var reasons := unused_things()
+	if not reasons.is_empty() and leave_confirm_t <= 0.0:
+		leave_confirm_t = 3.5
+		leave_reasons = reasons
+		Sfx.play("warn", -4.0)
+		return
+	leave_confirm_t = 0.0
+	collect_all()
+	main.open_lab_table(Run.exits_after(info))
+
+
+## Liegengebliebene Beute beim Verlassen automatisch einsammeln.
+func collect_all() -> void:
+	if player == null or not is_instance_valid(player) or player.dead:
+		return
+	for n in ents.get_children():
+		if n is Pickup and not n.is_queued_for_deletion():
+			collect(n)
 
 
 func _physics_process(_delta: float) -> void:
@@ -732,7 +846,7 @@ func nearest_hostile_at(team: int, pos: Vector2, max_d: float):
 
 # ------------------------------------------------------------------ Spawns & Beute
 
-func spawn_projectile(src: Cell, pos: Vector2, dir: Vector2, w: Dictionary) -> void:
+func spawn_projectile(src: Cell, pos: Vector2, dir: Vector2, w: Dictionary) -> Projectile:
 	var p := Projectile.new()
 	p.arena = self
 	p.owner_cell = src
@@ -752,6 +866,7 @@ func spawn_projectile(src: Cell, pos: Vector2, dir: Vector2, w: Dictionary) -> v
 	var c: Color = PartDB.PARTS[w["id"]]["col"]
 	p.col = c if src.team == 0 else c.lerp(Color(1.0, 0.35, 0.4), 0.35)
 	ents.add_child(p)
+	return p
 
 
 func _count_allies(owner_cell, hosts: bool) -> int:
@@ -1115,16 +1230,16 @@ func _draw() -> void:
 	for a in agar:
 		var c: Color = a["c"]
 		var ar: float = a["r"]
-		for k in 3:
-			draw_circle(a["p"], ar * (1.0 - k * 0.3), Color(c.r, c.g, c.b, 0.025))
+		Vis.blob(self, a["p"], ar * 1.2, Color(c.r, c.g, c.b, 0.09))
 	# Spritzer
 	for sp in splats:
 		var sc: Color = sp["c"]
 		var sa: float = sp["a"]
 		for bl in sp["b"]:
-			draw_circle((sp["p"] as Vector2) + (bl[0] as Vector2), float(bl[1]), Color(sc.r * 0.7, sc.g * 0.7, sc.b * 0.7, sa * 0.45))
+			Vis.blob(self, (sp["p"] as Vector2) + (bl[0] as Vector2), float(bl[1]) * 1.6, Color(sc.r * 0.7, sc.g * 0.7, sc.b * 0.7, sa * 0.6))
 			draw_circle((sp["p"] as Vector2) + (bl[0] as Vector2) * 0.95, float(bl[1]) * 0.5, Color(sc.r, sc.g, sc.b, sa * 0.3))
 	_draw_events()
+	_draw_zones()
 	# Außerhalb der Schale: dunkler Labortisch
 	draw_arc(Vector2.ZERO, radius + 1000.0, 0, TAU, 160, Color(0.015, 0.02, 0.03), 1900.0)
 	# Glasrand der Petrischale
@@ -1143,14 +1258,19 @@ func _draw() -> void:
 		var src: PackedVector2Array = o["pts"]
 		var sh := PackedVector2Array()
 		var body := PackedVector2Array()
+		var mid := PackedVector2Array()
 		var hl := PackedVector2Array()
 		var r: float = o["r"]
 		for i in src.size():
 			var q: Vector2 = src[i] * (1.0 + sin(t * 0.8 + i) * 0.015)
-			sh.append(op + q + Vector2(12, 18))
 			body.append(op + q)
+			mid.append(op + q * 0.8 + Vector2(-r * 0.06, -r * 0.08))
 			hl.append(op + q * 0.55 + Vector2(-r * 0.15, -r * 0.2))
-		draw_colored_polygon(sh, Color(0, 0, 0, 0.35))
-		draw_colored_polygon(body, c2)
-		draw_colored_polygon(hl, c2.lightened(0.18))
+		# weicher Schatten, Verlauf in drei Stufen, Glanzpunkt
+		Vis.blob_ellipse(self, op + Vector2(14, 22), r * 1.5, r * 1.35, Color(0, 0, 0, 0.5))
+		draw_colored_polygon(body, c2.darkened(0.25))
+		draw_colored_polygon(mid, c2)
+		draw_colored_polygon(hl, c2.lightened(0.15))
+		Vis.blob(self, op + Vector2(-r * 0.3, -r * 0.35), r * 0.45, Color(1.0, 1.0, 1.0, 0.12))
+		draw_polyline(PartDraw.closed(body), Color(c2.r, c2.g, c2.b, 0.35).lightened(0.4), 6.0, true)
 		draw_polyline(PartDraw.closed(body), PartDraw.glow(c2.lightened(0.45), 1.2), 2.0, true)

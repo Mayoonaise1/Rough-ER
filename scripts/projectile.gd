@@ -19,6 +19,7 @@ var col := Color.WHITE
 var hit := {}
 var t := 0.0
 var reflected := false
+var curve := 0.0  # Drehung der Flugbahn (rad/s), für gebogene Sporenvorhänge
 
 
 func _physics_process(delta: float) -> void:
@@ -32,6 +33,8 @@ func _physics_process(delta: float) -> void:
 		if h != null:
 			var ang: float = vel.angle_to(h.global_position - global_position)
 			vel = vel.rotated(clampf(ang, -5.0 * delta, 5.0 * delta))
+	if curve != 0.0:
+		vel = vel.rotated(curve * delta)
 	position += vel * delta
 	if arena.point_in_obstacle(position, size):
 		arena.fx.sparks(position, col, 4)

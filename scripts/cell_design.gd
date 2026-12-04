@@ -16,6 +16,9 @@ var cell_name: String = "Namenlose Zelle"
 var wobble: float = 1.0
 var arch: String = "bakterie"
 var look: String = ""
+var accent: Color = Color(0, 0, 0, 0)  # zweite Farbe (Kapselhälfte)
+var imprint: String = ""  # Prägung auf Tabletten
+var drug: String = ""  # Medikamenten-Boss: eigene Kreatur-Grafik
 var attrs: Dictionary = {}  # Grundwerte des Spielers (atk, met, mem); leer bei Gegnern
 var bonus: Dictionary = {}  # Zusatzwerte aus Mitose-Karten (bei Gegnern: Biom-Variante)
 var role: String = ""  # Gegnerrolle (rammer, sniper, ...)
@@ -521,10 +524,46 @@ func capsid_r() -> float:
 	return extent() * 1.06
 
 
+func is_pill() -> bool:
+	return style() in ["capsule", "tablet", "oval"]
+
+
+## Starre Medikamentenform: Kapsel (Stadion), runde Tablette oder ovale Dragee.
+func _pill_r(st: String, a: float) -> float:
+	var e: float = maxf(extent(), HEX * 2.2)
+	var dv := Vector2.from_angle(a)
+	match st:
+		"tablet":
+			return e * 1.05
+		"oval":
+			var ea: float = e * 1.3
+			var eb: float = e * 0.82
+			return 1.0 / sqrt(pow(dv.x / ea, 2.0) + pow(dv.y / eb, 2.0))
+	# Kapsel: Abstand zur Mittelstrecke = Radius
+	var half: float = e * 0.75
+	var rr: float = e * 0.62
+	var lo := 0.0
+	var hi: float = half + rr
+	for k in 18:
+		var mid: float = (lo + hi) * 0.5
+		var p: Vector2 = dv * mid
+		var q := Vector2(clampf(p.x, -half, half), 0.0)
+		if p.distance_to(q) < rr:
+			lo = mid
+		else:
+			hi = mid
+	return lo
+
+
 func outline(t: float) -> PackedVector2Array:
 	get_stats()
 	var st := style()
 	var pts := PackedVector2Array()
+	if is_pill():
+		for i in N_OUTLINE:
+			var a2: float = TAU * i / N_OUTLINE
+			pts.append(Vector2.from_angle(a2) * _pill_r(st, a2))
+		return pts
 	for i in N_OUTLINE:
 		var a: float = TAU * i / N_OUTLINE
 		var r: float = _radii[i]

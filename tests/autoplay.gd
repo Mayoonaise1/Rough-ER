@@ -54,6 +54,11 @@ func _log_state(tag: String) -> void:
 
 func _run() -> void:
 	Meta.discover_arch("phage")
+	if only == "e8" or only == "gal":
+		await _etappe8()
+		print("AUTOTEST FERTIG")
+		get_tree().quit()
+		return
 	if only == "boss":
 		await _bosse()
 		print("AUTOTEST FERTIG")
@@ -207,12 +212,17 @@ func _run() -> void:
 		await wait(2.2)
 		await shot("ereignis_" + evk)
 		print("Ereignis %s aktiv: %s" % [evk, ar.event_label])
+		if is_instance_valid(ar) and ar.player != null and is_instance_valid(ar.player):
+			ar.player.hp = ar.player.max_hp
 	main.open_lab_table([exits[1]])
 	await wait(1.6)
-	main.lab._choose(0)
-	await wait(3.0)
-	await shot("haendlerprobe")
-	print("Händler: Shop-Teile %d · gesäubert %s" % [main.arena.shop_items.size(), main.arena.cleared])
+	if main.lab != null:
+		main.lab._choose(0)
+		await wait(3.0)
+		await shot("haendlerprobe")
+		print("Händler: Shop-Teile %d · gesäubert %s" % [main.arena.shop_items.size(), main.arena.cleared])
+	else:
+		print("WARNUNG: Spieler vor der Händlerprobe gestorben, Abschnitt übersprungen")
 	Run.autopilot = false
 	Run.end_run(false)
 	main.show_main_menu()
@@ -227,6 +237,7 @@ func _run() -> void:
 	await _bosse()
 	await _etappe6()
 	await _etappe7()
+	await _etappe8()
 	print("AUTOTEST FERTIG")
 	get_tree().quit()
 
@@ -416,8 +427,13 @@ func _etappe6() -> void:
 	Run.biomass = 40
 	Run.current = {"type": "combat", "biome": "ursuppe", "segment": 0, "room_index": 1}
 	Run.autopilot = false
+	Run.lineage_id = 0
 	a.player.die(null)
 	await wait(2.0)
+	var lw := 0
+	while lw < 30 and Run.lineage_id == 0:
+		lw += 1
+		await wait(0.25)
 	print("Kapsel: %s · Lauf-DNA %d" % [Meta.data.get("capsule", {}), Run.dna])
 	await shot("ende_mit_kapsel")
 	var rec = Meta.lineage_get(Run.lineage_id)
@@ -478,3 +494,109 @@ func _etappe6() -> void:
 	await shot("kryo_archiv")
 	main.show_main_menu()
 	await wait(0.3)
+
+
+## Etappe 8: Medikamenten-Bosse und Tab-Schutz
+func _etappe8() -> void:
+	print("=== Etappe 8")
+	await _galerie()
+	if only == "gal":
+		return
+	await _etappe8_rest()
+
+
+func _count_proj(a) -> int:
+	var n := 0
+	for c in a.ents.get_children():
+		if c is Projectile:
+			n += 1
+	return n
+
+
+func _galerie() -> void:
+	var gl := CanvasLayer.new()
+	gl.layer = 60
+	var gal: Node2D = load("res://tests/drug_gallery.gd").new()
+	gl.add_child(gal)
+	get_tree().root.add_child(gl)
+	await wait(1.0)
+	await shot("medikament_galerie")
+	gl.queue_free()
+	await wait(0.2)
+
+
+func _etappe8_rest() -> void:
+	Run.autopilot = true
+	main.start_run("bakterie")
+	await wait(1.5)
+	for drug in PartDB.DRUG_BOSSES:
+		print("=== Medikament: ", drug)
+		main._enter_room({"type": "boss", "biome": "ursuppe", "segment": 0, "room_index": 3, "drug": drug})
+		await wait(0.4)
+		var a = main.arena
+		a.player.hp_mult = 20.0
+		a.player.refresh_stats()
+		a.player.hp = a.player.max_hp
+		if drug == "aciclovir":
+			for i in 3:
+				a.spawn_minion(a.player, null)
+		await wait(1.0)
+		var bc = a.boss
+		if bc != null and is_instance_valid(bc):
+			# Spieler in Sichtweite des Bosses bringen, damit das Muster im Bild ist
+			a.player.global_position = bc.global_position + Vector2(0, 330)
+		if drug == "cortison":
+			await wait(2.0)
+			if bc != null and is_instance_valid(bc) and bc.drug_ai != null:
+				bc.drug_ai.cort_t = 0.0
+		await wait(2.8)
+		if bc != null and is_instance_valid(bc) and bc.drug_ai != null:
+			var ai = bc.drug_ai
+			print("Muster %s: Hyphen %d · Sporen %d · Ringe %d · Kreisel %s · Spur %d · Impulse %d · Panzer %s · Schadensfaktor %.2f" % [drug,
+				ai.hyphae.size(), _count_proj(a), ai.rings.size(), ai.ibu_state, ai.trail.size(), ai.pulses.size(), ai.cort_state, ai.dmg_mult()])
+		await shot("medikament_" + drug + "_1")
+		if bc != null and is_instance_valid(bc):
+			print("Boss: %s · Form %s · Def %s · Zonen %d · Klone %d" % [bc.display_name, bc.design.style(), bc.boss_def, a.zones.size(), a._count_allies(a.player, false)])
+			bc.hp = bc.max_hp * 0.5
+			await wait(2.5)
+			if is_instance_valid(bc) and not bc.dead:
+				bc.hp = bc.max_hp * 0.25
+			await wait(3.5)
+			if is_instance_valid(bc) and is_instance_valid(a):
+				print("Phase %d · Zonen %d · Gegner %d · Tempo-Faktor %.2f" % [bc.boss_phase, a.zones.size(), a.cells.size(), a.temp_speed])
+		if is_instance_valid(a):
+			await shot("medikament_" + drug + "_3")
+	# Tab-Schutz: ungenutzter Evo-Knoten
+	main._enter_room({"type": "combat", "biome": "ursuppe", "segment": 0, "room_index": 1, "mag": 40})
+	await wait(0.5)
+	var ar = main.arena
+	ar.player.hp_mult = 20.0
+	ar.player.refresh_stats()
+	ar.waves_left = 0
+	var tw := 0
+	while tw < 30 and not ar.cleared:
+		tw += 1
+		for c in ar.cells.duplicate():
+			if c.team == 1:
+				c.die(ar.player)
+		await wait(0.25)
+	Run.inventory.append(PartDB.make_inst("mito", 1))
+	Run.autopilot = false
+	await wait(1.0)
+	var pick_before := 0
+	for n in ar.ents.get_children():
+		if n is Pickup:
+			pick_before += 1
+	ar.try_leave()
+	await wait(0.3)
+	print("Tab 1: noch im Raum %s · Warnung %s · Gründe %s" % [main.arena == ar and not main.transitioning, ar.leave_confirm_t > 0.0, ar.leave_reasons])
+	await shot("tab_warnung")
+	var bio0 := Run.biomass
+	ar.try_leave()
+	await wait(0.2)
+	print("Tab 2: Übergang %s · Beute eingesammelt %d Pickups · Biomasse %d -> %d" % [main.transitioning, pick_before, bio0, Run.biomass])
+	await wait(2.5)
+	Run.end_run(false)
+	main.show_main_menu()
+	await wait(0.3)
+

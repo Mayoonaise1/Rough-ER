@@ -911,8 +911,64 @@ const BOSS_DEFS := {
 }
 
 
+## Medikamente als Bosse: Die Laborantin gibt einen Wirkstoff in die Probe.
+const DRUG_BOSSES := ["penicillin", "paracetamol", "ibuprofen", "aciclovir", "cortison"]
+const DRUG_DEFS := {
+	"penicillin": {"name": "Penicillin", "kind": "Antibiotikum", "look": "capsule", "color": Color(0.35, 0.95, 0.6),
+		"accent": Color(1.0, 0.93, 0.8), "imprint": "PEN", "wobble": 0.0,
+		"desc": "Der Sporengarten: Myzel wächst vom Rand ein. Die Pinsel leuchten nacheinander auf und setzen gebogene Sporenvorhänge frei; wo ein Pinsel dunkel bleibt, ist die Lücke. Seine Treffer reißen Teile dreimal so schnell ab, gegen Viren und Phagen wirkt es kaum.",
+		"wallbreak": true, "weak_vs": ["virus", "phage"],
+		"parts": [["spore", 2, 0, 0], ["needle", 1, -1, -1], ["needle", 1, 1, -1], ["wall", -1, 0, -1], ["wall", 0, -1, -1], ["wall", 0, 1, -1], ["cilia", -2, 0, 3]],
+		"phases": [
+			{"at": 1.0, "text": ""},
+			{"at": 0.6, "text": "Der Sporengarten treibt neue Pinsel!", "summon": ["schwarm", 9.0]},
+			{"at": 0.3, "text": "Penicillin: Hochdosis! Nur noch ein Pinsel bleibt dunkel.", "summon": ["schwarm", 7.0], "enrage": true}]},
+	"paracetamol": {"name": "Paracetamol", "kind": "Schmerzmittel", "look": "tablet", "color": Color(0.78, 0.68, 1.0),
+		"accent": Color(0.75, 0.8, 0.9), "imprint": "500", "wobble": 0.0,
+		"desc": "Der Perlmuttrochen: Jeder Flügelschlag sendet einen betäubenden Ring. Die Öffnung jedes Rings ist gegenüber dem vorigen versetzt, schwimm spiralförmig hindurch. Bei Überdosis entstehen giftige Abbauprodukte.",
+		"parts": [["spore", 2, 0, 0], ["spore", -2, 0, 3], ["electro", 0, 1, -1], ["electro", 0, -1, -1], ["cilia", -1, 1, -1]],
+		"phases": [
+			{"at": 1.0, "text": ""},
+			{"at": 0.6, "text": "Paracetamol senkt das Fieber: Die Probe kühlt ab!", "cool": true},
+			{"at": 0.3, "text": "Überdosis! Giftiges NAPQI entsteht!", "napqi": 2.6, "enrage": true}]},
+	"ibuprofen": {"name": "Ibuprofen", "kind": "Schmerzmittel · Entzündungshemmer", "look": "oval", "color": Color(1.0, 0.5, 0.2),
+		"accent": Color(1.0, 0.75, 0.5), "imprint": "IBU 400", "wobble": 0.0,
+		"desc": "Der Glutkreisel: Eine Sichel glüht auf und zeigt, wohin er gleich stößt. In seiner Nähe machst du 30 % weniger Schaden, Gift wirkt nicht auf ihn.",
+		"suppress": true,
+		"parts": [["spore", 2, 0, 0], ["needle", 1, -1, -1], ["needle", 1, 1, -1], ["acid", -1, 0, -1], ["cilia", -2, 0, 3]],
+		"phases": [
+			{"at": 1.0, "text": ""},
+			{"at": 0.6, "text": "Der Glutkreisel dreht schneller!", "summon": ["panzer", 11.0]},
+			{"at": 0.3, "text": "Ibuprofen: Wirkspiegel steigt!", "summon": ["rammer", 8.0], "enrage": true}]},
+	"aciclovir": {"name": "Aciclovir", "kind": "Virostatikum", "look": "oval", "color": Color(0.3, 0.42, 1.0),
+		"accent": Color(0.7, 0.85, 1.0), "imprint": "ACV", "wobble": 0.0,
+		"desc": "Die Echonatter: Sie schnellt im Zickzack und hinterlässt Nachbilder. Beim Angriff läuft ein Lichtimpuls die alte Spur rückwärts ab. Ihre Pulse zerstören Klone und Tochterzellen, gegen Viren und Phagen besonders stark.",
+		"strong_vs": ["virus", "phage"],
+		"parts": [["needle", 2, 0, 0], ["needle", 1, -1, -1], ["needle", 1, 1, -1], ["electro", -1, 0, -1], ["cilia", -2, 0, 3]],
+		"phases": [
+			{"at": 1.0, "text": "", "antiviral": 6.0},
+			{"at": 0.6, "text": "Aciclovir blockiert die Replikation!", "antiviral": 4.5},
+			{"at": 0.3, "text": "Aciclovir: Volle Wirkstoffdosis!", "antiviral": 3.5, "enrage": true}]},
+	"cortison": {"name": "Cortison", "kind": "Hormon · Entzündungshemmer", "look": "capsule", "color": Color(1.0, 0.85, 0.3),
+		"accent": Color(1.0, 1.0, 0.95), "imprint": "CRT", "wobble": 0.0,
+		"desc": "Die Wabenfestung: Gepanzert nimmt sie kaum Schaden. Schwärmen die Platten zur Schalenwand aus, liegt der Kern frei, bis sie zurückkehren. Dazu heilt sie regelmäßig ihre Begleiter.",
+		"parts": [["spore", 2, 0, 0], ["needle", 1, -1, -1], ["needle", 1, 1, -1], ["wall", -1, 0, -1], ["cilia", -2, 0, 3]],
+		"phases": [
+			{"at": 1.0, "text": "", "summon": ["rammer", 9.0], "buff": 7.0},
+			{"at": 0.6, "text": "Cortison-Schub: Die Kulturen erstarken!", "summon": ["heiler", 10.0], "buff": 5.5},
+			{"at": 0.3, "text": "Cortison: Stressreaktion!", "summon": ["schwarm", 6.0], "buff": 4.5, "enrage": true}]},
+}
+
+
+## Boss-Definition (Biom-Boss oder Medikament).
+func boss_def(id: String) -> Dictionary:
+	if DRUG_DEFS.has(id):
+		return DRUG_DEFS[id]
+	return BOSS_DEFS.get(id, {})
+
+
 func gen_handmade_boss(biome_id: String, diff: float, rng: RandomNumberGenerator) -> CellDesign:
-	var bd: Dictionary = BOSS_DEFS[biome_id]
+	var bd: Dictionary = boss_def(biome_id)
 	var d := CellDesign.new()
 	d.arch = ""
 	d.role = "boss"
@@ -920,7 +976,10 @@ func gen_handmade_boss(biome_id: String, diff: float, rng: RandomNumberGenerator
 	d.look = bd["look"]
 	d.color = bd["color"]
 	d.wobble = float(bd["wobble"])
-	d.cell_name = BIOMES[biome_id]["boss"]
+	d.cell_name = str(bd["name"]) if bd.has("name") else str(BIOMES[biome_id]["boss"])
+	d.accent = bd.get("accent", Color(0, 0, 0, 0))
+	d.imprint = str(bd.get("imprint", ""))
+	d.drug = biome_id if DRUG_DEFS.has(biome_id) else ""
 	var rar := clampi(1 + int(diff / 4.0), 1, 4)
 	for e in bd["parts"]:
 		var id: String = e[0]
