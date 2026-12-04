@@ -1,0 +1,312 @@
+class_name PartDraw
+extends RefCounted
+## Prozedurales Zeichnen von Zellteilen und ganzen Zellen (bunter, leuchtender Look).
+## Farben > 1.0 erzeugen dank HDR-2D und Glow ein Leuchten.
+
+static func glow(c: Color, k: float) -> Color:
+	return Color(c.r * k, c.g * k, c.b * k, c.a)
+
+
+static func with_a(c: Color, a: float) -> Color:
+	return Color(c.r, c.g, c.b, a)
+
+
+static func ellipse(center: Vector2, rx: float, ry: float, ang: float, n: int = 16) -> PackedVector2Array:
+	var pts := PackedVector2Array()
+	for i in n:
+		var a: float = TAU * i / n
+		pts.append(center + Vector2(cos(a) * rx, sin(a) * ry).rotated(ang))
+	return pts
+
+
+static func hexagon(center: Vector2, size: float) -> PackedVector2Array:
+	var pts := PackedVector2Array()
+	for i in 6:
+		pts.append(center + Vector2.from_angle(PI / 6.0 + i * PI / 3.0) * size)
+	return pts
+
+
+static func closed(pts: PackedVector2Array) -> PackedVector2Array:
+	var out := pts.duplicate()
+	if pts.size() > 0:
+		out.append(pts[0])
+	return out
+
+
+static func blob(ci: CanvasItem, p: Vector2, r: float, c: Color) -> void:
+	ci.draw_circle(p, r, c.darkened(0.45))
+	ci.draw_circle(p, r * 0.82, c)
+	ci.draw_circle(p + Vector2(-r * 0.3, -r * 0.3), r * 0.3, Color(1, 1, 1, 0.35))
+
+
+static func wave_line(ci: CanvasItem, p: Vector2, d: Vector2, length: float, amp: float, t: float, speed: float,
+		c: Color, width: float, phase: float = 0.0, offset: Vector2 = Vector2.ZERO) -> void:
+	var side := d.orthogonal()
+	var pts := PackedVector2Array()
+	for i in 12:
+		var u: float = i / 11.0
+		pts.append(p + offset + d * (length * 0.15 + u * length) + side * sin(u * 7.0 - t * speed + phase) * amp * u)
+	ci.draw_polyline(pts, c, width, true)
+
+
+static func draw_part(ci: CanvasItem, shape: String, p: Vector2, d: Vector2, c: Color, t: float, s: float, anim: float = 0.0) -> void:
+	var side := d.orthogonal()
+	var w: float = s / 16.0
+	match shape:
+		"nucleus":
+			ci.draw_circle(p, s * 0.95, c.darkened(0.55))
+			ci.draw_circle(p, s * 0.8, c.darkened(0.1))
+			ci.draw_circle(p + Vector2(s * 0.12, s * 0.1), s * 0.36, glow(c.lightened(0.3), 1.5))
+			ci.draw_circle(p + Vector2(-s * 0.3, -s * 0.3), s * 0.2, Color(1, 1, 1, 0.45))
+		"flagellum":
+			wave_line(ci, p, d, s * 2.8, s * 0.45, t, 14.0, glow(c, 1.4), 3.2 * w)
+			ci.draw_circle(p + d * s * 0.3, s * 0.3, c)
+		"twin":
+			wave_line(ci, p, d, s * 3.0, s * 0.4, t, 16.0, glow(c, 1.4), 2.6 * w, 0.0, side * s * 0.2)
+			wave_line(ci, p, d, s * 3.0, s * 0.4, t, 16.0, glow(c, 1.2), 2.6 * w, PI, -side * s * 0.2)
+			ci.draw_circle(p + d * s * 0.3, s * 0.36, c)
+		"cilia":
+			ci.draw_circle(p, s * 0.4, c.darkened(0.2))
+			for k in range(-2, 3):
+				var a: float = d.angle() + k * 0.38 + sin(t * 18.0 + k) * 0.15
+				var u := Vector2.from_angle(a)
+				ci.draw_line(p + u * s * 0.35, p + u * s * 1.15, glow(c, 1.3), 1.6 * w, true)
+		"pseudopod":
+			var stretch: float = 1.0 + sin(t * 3.0) * 0.12
+			ci.draw_circle(p + d * s * 0.35, s * 0.6, c.darkened(0.2))
+			ci.draw_circle(p + d * s * 0.9 * stretch, s * 0.45, c)
+			ci.draw_circle(p + d * s * 1.3 * stretch, s * 0.3, c.lightened(0.2))
+		"jet":
+			var cone := PackedVector2Array([p + side * s * 0.3, p + d * s * 1.2 + side * s * 0.6,
+				p + d * s * 1.2 - side * s * 0.6, p - side * s * 0.3])
+			ci.draw_colored_polygon(cone, c.darkened(0.25))
+			ci.draw_polyline(closed(cone), c.lightened(0.3), 1.5 * w, true)
+			var fl: float = 0.6 + sin(t * 30.0) * 0.2 + anim
+			ci.draw_circle(p + d * s * (1.2 + fl * 0.4), s * 0.28 * fl, glow(Color(0.6, 0.9, 1.0), 2.0))
+		"fin":
+			var r: float = sin(t * 5.0) * 0.15
+			var fin := PackedVector2Array([p, p + (d + side * (0.6 + r)).normalized() * s * 1.6,
+				p + d * s * 1.9, p + (d - side * (0.6 - r)).normalized() * s * 1.6])
+			ci.draw_colored_polygon(fin, with_a(c, 0.55))
+			ci.draw_polyline(closed(fin), glow(c, 1.3), 1.2 * w, true)
+		"spike", "lance":
+			var length: float = 2.6 if shape == "lance" else 1.7
+			var width: float = 0.5 if shape == "lance" else 0.36
+			var tip := p + d * s * (length + anim * 0.3)
+			var tri := PackedVector2Array([p + side * s * width, tip, p - side * s * width])
+			ci.draw_colored_polygon(tri, c.darkened(0.15))
+			ci.draw_polyline(PackedVector2Array([p + side * s * width, tip, p - side * s * width]), glow(c.lightened(0.3), 1.3), 1.5 * w, true)
+			ci.draw_circle(tip, s * 0.08, glow(Color.WHITE, 1.5))
+		"mouth":
+			var open: float = 0.25 + anim * 0.6 + sin(t * 4.0) * 0.05
+			ci.draw_circle(p + d * s * 0.5, s * 0.45, Color(0.15, 0.02, 0.05))
+			for sgn in [-1.0, 1.0]:
+				var b1: Vector2 = p + side * sgn * s * 0.15
+				var b2: Vector2 = p + side * sgn * s * 0.65
+				var tip2: Vector2 = p + d * s * 1.35 + side * sgn * s * (0.12 + open * 0.55)
+				ci.draw_colored_polygon(PackedVector2Array([b1, tip2, b2]), c)
+				ci.draw_line(b1, tip2, glow(c.lightened(0.4), 1.3), 1.3 * w, true)
+		"claw":
+			for sgn in [-1.0, 1.0]:
+				var pts := PackedVector2Array()
+				for i in 7:
+					var u: float = i / 6.0
+					pts.append(p + side * sgn * s * 0.25 + d * s * (0.2 + u * 1.3) + side * sgn * s * sin(u * PI) * (0.45 + anim * 0.3))
+				ci.draw_polyline(pts, c, 3.0 * w, true)
+				ci.draw_circle(pts[6], s * 0.1, glow(c.lightened(0.4), 1.4))
+		"toxin", "spore", "needle", "harpoon", "stinger", "injector":
+			ci.draw_circle(p, s * 0.5, c.darkened(0.4))
+			var bl: float = 1.0 + (0.6 if shape == "needle" or shape == "harpoon" else 0.0) - anim * 0.25
+			var bw: float = 0.18 if shape == "needle" else 0.28
+			if shape == "spore":
+				for k in [-0.35, 0.0, 0.35]:
+					var dd := d.rotated(k)
+					ci.draw_line(p, p + dd * s * 1.1, c.darkened(0.1), s * 0.25, true)
+					ci.draw_circle(p + dd * s * 1.1, s * 0.16, glow(c, 1.6))
+			else:
+				var barrel := PackedVector2Array([p + side * s * bw, p + d * s * bl + side * s * bw * 0.7,
+					p + d * s * bl - side * s * bw * 0.7, p - side * s * bw])
+				ci.draw_colored_polygon(barrel, c.darkened(0.1))
+				var muzzle_r: float = s * (0.42 if shape == "toxin" or shape == "stinger" else 0.18)
+				ci.draw_circle(p + d * s * bl, muzzle_r, glow(c, 1.5 + anim))
+				if shape == "harpoon":
+					ci.draw_colored_polygon(PackedVector2Array([p + d * s * (bl + 0.5), p + d * s * bl + side * s * 0.3,
+						p + d * s * bl - side * s * 0.3]), glow(c, 1.3))
+				if shape == "injector":
+					ci.draw_line(p + d * s * bl, p + d * s * (bl + 0.7), glow(Color.WHITE, 1.4), 1.5 * w, true)
+			ci.draw_circle(p, s * 0.25, glow(c, 1.2))
+		"electro":
+			blob(ci, p, s * 0.55, c)
+			for k in 3:
+				var a: float = t * 3.0 + k * TAU / 3.0
+				var pts := PackedVector2Array()
+				for i in 5:
+					var rr: float = s * (0.3 + i * 0.25)
+					pts.append(p + Vector2.from_angle(a + sin(t * 40.0 + i * 2.0 + k) * 0.3) * rr)
+				ci.draw_polyline(pts, glow(Color(0.6, 0.85, 1.0), 2.0 + anim), 1.2 * w, true)
+		"acid", "magma":
+			var pr: float = s * (1.0 + sin(t * 4.0) * 0.12)
+			ci.draw_circle(p, pr, with_a(glow(c, 1.4), 0.22))
+			blob(ci, p, s * 0.5, c)
+			if shape == "magma":
+				ci.draw_circle(p, s * 0.32, glow(c, 2.5))
+		"wall", "chitin", "mirror":
+			var hx := hexagon(p, s * 0.95)
+			ci.draw_colored_polygon(hx, c.darkened(0.3))
+			ci.draw_colored_polygon(hexagon(p, s * 0.6), c.darkened(0.05) if shape != "mirror" else glow(c, 1.2))
+			ci.draw_polyline(closed(hx), c.lightened(0.35), 1.5 * w, true)
+			if shape == "mirror":
+				var sh: float = fposmod(t * 0.8, 2.0) - 1.0
+				ci.draw_line(p + Vector2(-s * 0.5, s * sh * 0.5), p + Vector2(s * 0.5, s * sh * 0.5 - s * 0.3), Color(2, 2, 2, 0.6), 1.5 * w, true)
+		"slime", "vacuole":
+			ci.draw_circle(p, s * 0.85, with_a(c, 0.35))
+			ci.draw_arc(p, s * 0.85, 0.0, TAU, 20, with_a(c.lightened(0.3), 0.8), 1.2 * w, true)
+			ci.draw_circle(p + Vector2(-s * 0.3, -s * 0.3), s * 0.18, Color(1, 1, 1, 0.5))
+		"mito":
+			var ang: float = d.angle()
+			ci.draw_colored_polygon(ellipse(p, s * 0.8, s * 0.45, ang), c.darkened(0.3))
+			ci.draw_colored_polygon(ellipse(p, s * 0.65, s * 0.32, ang), c)
+			var pts2 := PackedVector2Array()
+			for i in 9:
+				var u: float = i / 8.0 - 0.5
+				pts2.append(p + d * u * s * 1.1 + side * sin(u * 18.0 + t * 2.0) * s * 0.18)
+			ci.draw_polyline(pts2, glow(c.lightened(0.5), 1.5), 1.0 * w, true)
+		"chloro":
+			ci.draw_colored_polygon(ellipse(p, s * 0.75, s * 0.5, d.angle()), c.darkened(0.35))
+			for k in 3:
+				ci.draw_circle(p + d * (k - 1) * s * 0.35, s * 0.18, glow(c, 1.4))
+		"ribosome":
+			for k in 4:
+				ci.draw_circle(p + Vector2.from_angle(k * TAU / 4.0 + t) * s * 0.35, s * 0.2, glow(c, 1.2))
+		"lyso":
+			blob(ci, p, s * 0.55, c)
+			for k in 4:
+				ci.draw_circle(p + Vector2.from_angle(k * 1.7 + t * 0.5) * s * 0.25, s * 0.08, Color(1, 1, 1, 0.7))
+		"eye":
+			ci.draw_circle(p, s * 0.6, Color(0.95, 0.95, 1.0))
+			ci.draw_circle(p + d * s * 0.22, s * 0.32, Color(0.05, 0.02, 0.1))
+			ci.draw_circle(p + d * s * 0.22, s * 0.14, glow(c, 2.2))
+		"golgi":
+			for k in 3:
+				ci.draw_arc(p - d * s * (k * 0.25 - 0.3), s * (0.5 - k * 0.08), d.angle() - 1.1, d.angle() + 1.1, 10, glow(c, 1.2), 2.2 * w, true)
+		"mitosis":
+			var sp: float = 0.2 + sin(t * 2.0) * 0.12
+			ci.draw_circle(p + side * s * sp, s * 0.42, with_a(c, 0.8))
+			ci.draw_circle(p - side * s * sp, s * 0.42, with_a(c.lightened(0.2), 0.8))
+			ci.draw_circle(p, s * 0.15, glow(c, 2.0))
+		"plasmid":
+			ci.draw_arc(p, s * 0.5, t, t + TAU * 0.85, 16, glow(c, 1.5), 2.0 * w, true)
+		"peroxi":
+			blob(ci, p, s * 0.5, c)
+			ci.draw_colored_polygon(PackedVector2Array([p + Vector2(0, -s * 0.3), p + Vector2(s * 0.2, 0), p + Vector2(0, s * 0.3), p + Vector2(-s * 0.2, 0)]), glow(c, 2.0))
+		"tentacle":
+			var pts3 := PackedVector2Array()
+			for i in 14:
+				var u: float = i / 13.0
+				pts3.append(p + d * s * (0.2 + u * (3.6 + anim)) + side * sin(u * 6.0 - t * 6.0) * s * 0.6 * u)
+			for i in 13:
+				ci.draw_line(pts3[i], pts3[i + 1], glow(c, 1.0 + i * 0.05), (4.0 - i * 0.25) * w * 1.3, true)
+		"cryo":
+			for k in 6:
+				var u := Vector2.from_angle(k * TAU / 6.0 + t * 0.4)
+				ci.draw_colored_polygon(PackedVector2Array([p + u.orthogonal() * s * 0.15, p + u * s * 1.1, p - u.orthogonal() * s * 0.15]), glow(c, 1.4))
+			ci.draw_circle(p, s * 0.3, glow(Color.WHITE, 1.5))
+		"crown":
+			blob(ci, p, s * 0.45, c)
+			for k in 5:
+				var u := Vector2.from_angle(k * TAU / 5.0 - t)
+				ci.draw_colored_polygon(PackedVector2Array([p + u.rotated(0.3) * s * 0.4, p + u * s * 1.0, p + u.rotated(-0.3) * s * 0.4]), glow(c, 1.6))
+		"genesis":
+			ci.draw_circle(p, s * 0.6, glow(c, 1.5))
+			for k in 3:
+				ci.draw_arc(p, s * (0.75 + k * 0.18), t * (1.0 + k), t * (1.0 + k) + PI, 14, glow(Color(1.0, 0.8, 0.4), 2.0), 1.4 * w, true)
+		_:
+			blob(ci, p, s * 0.55, c)
+
+
+static func is_appendage(cat: String, shape: String) -> bool:
+	if cat == "move" or cat == "weapon":
+		return not (shape in ["acid", "magma", "electro", "cryo"])
+	return false
+
+
+## Zeichnet eine komplette Zelle im aktuellen lokalen Koordinatensystem.
+## opts: shadow (Vector2), flash (float), tint (Color), rim (Color), anims (Array), arrows (bool)
+static func draw_cell(ci: CanvasItem, d: CellDesign, t: float, opts: Dictionary = {}) -> void:
+	var pts := d.outline(t)
+	var s := CellDesign.HEX
+	if opts.has("shadow"):
+		var off: Vector2 = opts["shadow"]
+		var sh := PackedVector2Array()
+		for q in pts:
+			sh.append(q * 1.04 + off)
+		ci.draw_colored_polygon(sh, Color(0, 0, 0, 0.3))
+	var col: Color = d.color
+	if opts.has("tint"):
+		col = col.lerp(opts["tint"], 0.45)
+	var anims: Array = opts.get("anims", [])
+	# Weapon-Index pro Teil (für Animationen)
+	var widx := {}
+	var wi := 0
+	for i in d.parts.size():
+		if PartDB.PARTS[d.parts[i]["inst"]["id"]].has("weapon"):
+			widx[i] = wi
+			wi += 1
+	# 1) Anhänge (unter der Membran)
+	for i in d.parts.size():
+		var p: Dictionary = d.parts[i]
+		var def: Dictionary = PartDB.PARTS[p["inst"]["id"]]
+		if not is_appendage(def["cat"], def["shape"]):
+			continue
+		var an: float = float(anims[widx[i]]) if widx.has(i) and widx[i] < anims.size() else 0.0
+		draw_part(ci, def["shape"], CellDesign.hex_to_px(int(p["q"]), int(p["r"])), CellDesign.dir_vec(int(p["rot"])),
+			def["col"], t, s, an)
+	# 2) Membran (durchscheinend, 2,5D-Verlauf)
+	ci.draw_colored_polygon(pts, Color(col.r * 0.6, col.g * 0.6, col.b * 0.6, 0.55))
+	var inner := PackedVector2Array()
+	for q in pts:
+		inner.append(q * 0.8 + Vector2(-s * 0.15, -s * 0.15))
+	ci.draw_colored_polygon(inner, Color(col.r, col.g, col.b, 0.28))
+	# 3) Organellen
+	for i in d.parts.size():
+		var p: Dictionary = d.parts[i]
+		var def: Dictionary = PartDB.PARTS[p["inst"]["id"]]
+		if is_appendage(def["cat"], def["shape"]):
+			continue
+		var an: float = float(anims[widx[i]]) if widx.has(i) and widx[i] < anims.size() else 0.0
+		var pc: Color = def["col"]
+		if def["cat"] == "core":
+			pc = col.lerp(pc, 0.5)
+		draw_part(ci, def["shape"], CellDesign.hex_to_px(int(p["q"]), int(p["r"])), CellDesign.dir_vec(int(p["rot"])),
+			pc, t, s, an)
+	# 4) Umriss und Glanzlicht
+	var rim: Color = opts.get("rim", glow(col.lightened(0.35), 1.35))
+	ci.draw_polyline(closed(pts), rim, 2.2, true)
+	var ext := d.extent()
+	ci.draw_colored_polygon(ellipse(Vector2(-ext * 0.35, -ext * 0.4), ext * 0.28, ext * 0.14, -0.6, 12), Color(1, 1, 1, 0.12))
+	var fl: float = opts.get("flash", 0.0)
+	if fl > 0.0:
+		ci.draw_colored_polygon(pts, Color(1.5, 1.5, 1.5, fl * 0.55))
+	if opts.get("arrows", false):
+		_draw_arrows(ci, d)
+
+
+static func arrow(ci: CanvasItem, from: Vector2, to: Vector2, c: Color, width: float) -> void:
+	ci.draw_line(from, to, c, width, true)
+	var dir := (to - from).normalized()
+	var side := dir.orthogonal()
+	var hs: float = width * 3.0
+	ci.draw_colored_polygon(PackedVector2Array([to + dir * hs, to + side * hs, to - side * hs]), c)
+
+
+static func _draw_arrows(ci: CanvasItem, d: CellDesign) -> void:
+	var s := CellDesign.HEX
+	for p in d.parts:
+		var def: Dictionary = PartDB.PARTS[p["inst"]["id"]]
+		var pos := CellDesign.hex_to_px(int(p["q"]), int(p["r"]))
+		var dir := CellDesign.dir_vec(int(p["rot"]))
+		if def.has("thrust") or (def.has("weapon") and def["weapon"]["type"] == "dash"):
+			# Schubrichtung: wohin das Organ die Zelle schiebt
+			arrow(ci, pos, pos - dir * s * 1.1, Color(0.4, 0.9, 1.6, 0.9), 1.3)
+		if def.has("weapon") and def["weapon"]["type"] in ["spike", "melee", "shooter"]:
+			arrow(ci, pos + dir * s * 0.4, pos + dir * s * 1.6, Color(1.7, 0.45, 0.4, 0.9), 1.3)

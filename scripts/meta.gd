@@ -1,0 +1,142 @@
+extends Node
+## Metaprogression: dauerhafte DNA, Freischaltungen, Ahnenarchiv (gescheiterte Zellen)
+## und Champions (siegreiche Zellen, die später als Bosse auftreten).
+
+const SAVE_PATH := "user://rough_er_meta.json"
+
+const UPGRADES := [
+	{"id": "hp1", "name": "Dicke Membran I", "desc": "+20 Start-Leben", "cost": 30},
+	{"id": "cap1", "name": "Zellwachstum I", "desc": "+1 Teile-Kapazität", "cost": 40},
+	{"id": "reroll", "name": "Mutagene Auslage", "desc": "Der Shop der Evolutionsstation kann neu gewürfelt werden.", "cost": 50},
+	{"id": "recipes", "name": "Evolutionsrezepte", "desc": "Kreuz-Fusionen: zwei verschiedene Teile verschmelzen zu einem neuen Teil.", "cost": 60},
+	{"id": "hp2", "name": "Dicke Membran II", "desc": "+20 Start-Leben", "cost": 70},
+	{"id": "luck1", "name": "Glückliche Gene I", "desc": "Höhere Chance auf seltene Teile.", "cost": 80},
+	{"id": "cap2", "name": "Zellwachstum II", "desc": "+1 Teile-Kapazität", "cost": 90},
+	{"id": "third_exit", "name": "Strömungssinn", "desc": "Nach jedem Raum ein zusätzlicher Ausgang zur Wahl.", "cost": 90},
+	{"id": "start_part", "name": "Erbgut", "desc": "Starte jeden Lauf mit einem zufälligen ungewöhnlichen Teil.", "cost": 110},
+	{"id": "start_rarity", "name": "Veredelte Startteile", "desc": "Deine Startteile sind ungewöhnlich.", "cost": 140},
+	{"id": "hp3", "name": "Dicke Membran III", "desc": "+20 Start-Leben", "cost": 150},
+	{"id": "cap3", "name": "Zellwachstum III", "desc": "+1 Teile-Kapazität", "cost": 160},
+	{"id": "luck2", "name": "Glückliche Gene II", "desc": "Noch höhere Chance auf seltene Teile.", "cost": 200},
+	{"id": "cap4", "name": "Zellwachstum IV", "desc": "+1 Teile-Kapazität", "cost": 260},
+	{"id": "cap5", "name": "Zellwachstum V", "desc": "+1 Teile-Kapazität", "cost": 380},
+]
+
+var data: Dictionary = {}
+
+
+func _ready() -> void:
+	load_data()
+
+
+func default_data() -> Dictionary:
+	return {"dna": 0, "unlocked": [], "upgrades": [], "graveyard": [], "champions": [],
+		"runs": 0, "wins": 0, "best_rooms": 0, "found_boss_parts": []}
+
+
+func load_data() -> void:
+	data = default_data()
+	if not FileAccess.file_exists(SAVE_PATH):
+		return
+	var f := FileAccess.open(SAVE_PATH, FileAccess.READ)
+	if f == null:
+		return
+	var parsed = JSON.parse_string(f.get_as_text())
+	if parsed is Dictionary:
+		for k in parsed:
+			data[k] = parsed[k]
+
+
+func save_data() -> void:
+	var f := FileAccess.open(SAVE_PATH, FileAccess.WRITE)
+	if f != null:
+		f.store_string(JSON.stringify(data, "\t"))
+
+
+func dna() -> int:
+	return int(data["dna"])
+
+
+func add_dna(v: int) -> void:
+	data["dna"] = dna() + v
+
+
+func has_upgrade(id: String) -> bool:
+	return (data["upgrades"] as Array).has(id)
+
+
+func buy_upgrade(id: String) -> bool:
+	for u in UPGRADES:
+		if u["id"] == id and not has_upgrade(id) and dna() >= int(u["cost"]):
+			data["dna"] = dna() - int(u["cost"])
+			data["upgrades"].append(id)
+			save_data()
+			return true
+	return false
+
+
+func part_unlocked(id: String) -> bool:
+	var u := int(PartDB.PARTS[id]["unlock"])
+	return u == 0 or (u > 0 and (data["unlocked"] as Array).has(id))
+
+
+func buy_part(id: String) -> bool:
+	var cost := int(PartDB.PARTS[id]["unlock"])
+	if cost <= 0 or part_unlocked(id) or dna() < cost:
+		return false
+	data["dna"] = dna() - cost
+	data["unlocked"].append(id)
+	save_data()
+	return true
+
+
+func _count_prefix(prefix: String) -> int:
+	var n := 0
+	for u in data["upgrades"]:
+		if str(u).begins_with(prefix):
+			n += 1
+	return n
+
+
+func cap_bonus() -> int:
+	return _count_prefix("cap")
+
+
+func start_hp_bonus() -> float:
+	return 20.0 * _count_prefix("hp")
+
+
+func luck() -> float:
+	return 0.5 * _count_prefix("luck")
+
+
+func record_death(design: Dictionary, depth: float) -> void:
+	var g: Array = data["graveyard"]
+	g.append({"design": design, "depth": depth})
+	while g.size() > 40:
+		g.pop_front()
+
+
+func record_win(design: Dictionary) -> void:
+	var c: Array = data["champions"]
+	c.append({"design": design})
+	while c.size() > 20:
+		c.pop_front()
+	data["wins"] = int(data["wins"]) + 1
+
+
+func pick_ghost(diff: float, rng: RandomNumberGenerator):
+	var fit: Array = []
+	for g in data["graveyard"]:
+		if float(g["depth"]) <= diff + 2.5:
+			fit.append(g)
+	if fit.is_empty():
+		return null
+	return fit[rng.randi() % fit.size()]
+
+
+func pick_champion(rng: RandomNumberGenerator):
+	var c: Array = data["champions"]
+	if c.is_empty():
+		return null
+	return c[rng.randi() % c.size()]

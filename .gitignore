@@ -1,0 +1,8 @@
+# Godot
+.godot/
+.import/
+build/
+*.translation
+export_credentials.cfg
+mono_crash.*
+data_*/

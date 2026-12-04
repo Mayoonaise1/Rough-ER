@@ -1,0 +1,516 @@
+extends Node
+## Zentrale Datenbank: Teile, Raritäten, Mutationen, Fusionsrezepte, Biome
+## und Generatoren für Gegner- und Boss-Zellen.
+
+const RARITY_NAMES := ["Gewöhnlich", "Ungewöhnlich", "Selten", "Episch", "Legendär"]
+const RARITY_MULT := [1.0, 1.3, 1.7, 2.25, 3.0]
+const RARITY_MODS := [0, 1, 1, 2, 3]
+var RARITY_COLORS := [
+	Color(0.85, 0.88, 0.9), Color(0.35, 0.95, 0.45), Color(0.35, 0.6, 1.0),
+	Color(0.78, 0.4, 1.0), Color(1.0, 0.62, 0.15)]
+
+const STAT_NAMES := {
+	"hp": "Leben", "armor": "Panzerung", "regen": "Regeneration/s", "energy": "Max. Energie",
+	"energy_regen": "Energie/s", "dmg_pct": "% Schaden", "rate_pct": "% Angriffstempo",
+	"lifesteal": "% Lebensraub", "crit": "% Krit-Chance", "dodge": "% Ausweichen",
+	"thorns": "Dornen-Schaden", "reflect": "% Projektil-Reflexion", "omni": "Rundum-Tempo",
+	"turn": "Drehtempo", "pickup": "Sammelradius", "dna_pct": "% DNA", "bio_pct": "% Biomasse",
+	"kill_heal": "Heilung pro Kill", "explode_kill": "% Explosion bei Kill",
+	"minion_kill": "% Klon bei Kill", "proj_bonus": "Zusatz-Projektile",
+	"pierce_bonus": "Durchschlag", "speed_pct": "% Tempo", "poison_pct": "% Giftschaden",
+}
+
+const MOD_POOL := [
+	["dmg_pct", 8, 16], ["rate_pct", 6, 12], ["hp", 10, 25], ["crit", 3, 8], ["speed_pct", 4, 9],
+	["regen", 0.5, 1.5], ["lifesteal", 2, 5], ["armor", 1, 3], ["energy_regen", 2, 5],
+	["thorns", 4, 10], ["pickup", 25, 60], ["explode_kill", 8, 16], ["poison_pct", 15, 30],
+	["dodge", 2, 5],
+]
+const RARE_MODS := [["proj_bonus", 1, 1], ["pierce_bonus", 1, 1], ["minion_kill", 6, 12]]
+
+# unlock: 0 = von Anfang an, >0 = DNA-Kosten im Genlabor, -1 = Kern, -2 = nur Fusion, -3 = nur Boss
+var PARTS := {
+	"nucleus": {"name": "Zellkern", "desc": "Das Herz deiner Zelle. Kann nicht entfernt werden.", "cat": "core",
+		"col": Color(0.95, 0.85, 0.4), "shape": "nucleus", "unlock": -1,
+		"stats": {"hp": 60.0, "energy": 50.0, "energy_regen": 10.0}, "mass": 2.0},
+
+	# ---------- Fortbewegung ----------
+	"flagellum": {"name": "Geißel", "desc": "Schiebt die Zelle entgegen der Schwanzrichtung. Hinten angebracht = schnell vorwärts.",
+		"cat": "move", "col": Color(0.4, 1.0, 0.8), "shape": "flagellum", "unlock": 0, "thrust": 160.0, "mass": 0.6},
+	"cilia": {"name": "Wimpern", "desc": "Feine Härchen: Tempo in alle Richtungen und mehr Wendigkeit.",
+		"cat": "move", "col": Color(0.6, 0.9, 1.0), "shape": "cilia", "unlock": 0,
+		"stats": {"omni": 38.0, "turn": 1.2}, "mass": 0.4},
+	"pseudopod": {"name": "Scheinfüßchen", "desc": "Zäher Fortsatz: etwas Schub, etwas Leben.",
+		"cat": "move", "col": Color(0.9, 0.7, 1.0), "shape": "pseudopod", "unlock": 25, "thrust": 70.0,
+		"stats": {"omni": 15.0, "hp": 12.0}, "mass": 0.8},
+	"jet": {"name": "Kontraktile Düse", "desc": "[Leertaste] Stoßartiger Sprint – in Schubrichtung der Düse.",
+		"cat": "move", "col": Color(0.5, 0.8, 1.0), "shape": "jet", "unlock": 40,
+		"weapon": {"type": "dash", "power": 680.0, "cd": 1.5}, "mass": 0.7},
+	"twin_flagellum": {"name": "Doppelgeißel", "desc": "Zwei verdrillte Geißeln: enormer Schub, kostet Energie-Regeneration.",
+		"cat": "move", "col": Color(0.3, 1.0, 0.6), "shape": "twin", "unlock": 70, "thrust": 260.0,
+		"stats": {"energy_regen": -2.0}, "mass": 0.9},
+	"fin": {"name": "Gleitmembran", "desc": "Flossensaum: Schub, Wendigkeit und Ausweichen.",
+		"cat": "move", "col": Color(0.4, 0.9, 1.0), "shape": "fin", "unlock": 55, "thrust": 80.0,
+		"stats": {"turn": 1.5, "dodge": 4.0}, "mass": 0.5},
+
+	# ---------- Waffen ----------
+	"spike": {"name": "Stachel", "desc": "Kontaktschaden in Spitzenrichtung. Je schneller du bist, desto härter – rammen!",
+		"cat": "weapon", "col": Color(1.0, 0.45, 0.45), "shape": "spike", "unlock": 0,
+		"weapon": {"type": "spike", "dmg": 14.0}, "mass": 0.5},
+	"mouth": {"name": "Kiefer", "desc": "[LMT] Beißt in seine Richtung. Heilt um einen Teil des Schadens.",
+		"cat": "weapon", "col": Color(1.0, 0.6, 0.3), "shape": "mouth", "unlock": 0,
+		"weapon": {"type": "melee", "dmg": 20.0, "cd": 0.55, "range": 36.0, "arc": 1.4, "heal": 0.25, "knock": 180.0}, "mass": 0.7},
+	"claw": {"name": "Chitinklaue", "desc": "[LMT] Schnelle Hiebe in weitem Bogen.",
+		"cat": "weapon", "col": Color(1.0, 0.8, 0.4), "shape": "claw", "unlock": 30,
+		"weapon": {"type": "melee", "dmg": 11.0, "cd": 0.28, "range": 42.0, "arc": 2.0, "heal": 0.0, "knock": 90.0}, "mass": 0.6},
+	"toxin": {"name": "Toxinvakuole", "desc": "[LMT] Verschießt Giftblasen in ihre Richtung.",
+		"cat": "weapon", "col": Color(0.6, 1.0, 0.2), "shape": "toxin", "unlock": 0,
+		"weapon": {"type": "shooter", "dmg": 9.0, "cd": 0.5, "speed": 520.0, "count": 1, "spread": 0.0, "pierce": 0,
+			"energy": 4.0, "poison": 5.0, "slow": 0.0, "homing": false, "radial": false, "life": 1.2, "size": 7.0}, "mass": 0.6},
+	"spore": {"name": "Sporenkanone", "desc": "[LMT] Streut drei Sporen in einem Fächer.",
+		"cat": "weapon", "col": Color(1.0, 0.9, 0.3), "shape": "spore", "unlock": 35,
+		"weapon": {"type": "shooter", "dmg": 7.0, "cd": 0.7, "speed": 480.0, "count": 3, "spread": 0.35, "pierce": 0,
+			"energy": 6.0, "poison": 0.0, "slow": 0.0, "homing": false, "radial": false, "life": 1.0, "size": 5.0}, "mass": 0.6},
+	"needle": {"name": "Nadelwerfer", "desc": "[LMT] Sehr schnelle Kalknadeln.",
+		"cat": "weapon", "col": Color(0.9, 0.95, 1.0), "shape": "needle", "unlock": 45,
+		"weapon": {"type": "shooter", "dmg": 6.0, "cd": 0.16, "speed": 820.0, "count": 1, "spread": 0.06, "pierce": 0,
+			"energy": 2.0, "poison": 0.0, "slow": 0.0, "homing": false, "radial": false, "life": 0.8, "size": 4.0}, "mass": 0.5},
+	"electro": {"name": "Elektrozyt", "desc": "[RMT] Elektrischer Puls um das Organ, betäubt kurz.",
+		"cat": "weapon", "col": Color(0.5, 0.8, 1.0), "shape": "electro", "unlock": 50,
+		"weapon": {"type": "pulse", "dmg": 28.0, "cd": 2.5, "radius": 110.0, "energy": 25.0, "knock": 320.0, "stun": 0.6}, "mass": 0.7},
+	"acid": {"name": "Säurehülle", "desc": "Ätzende Aura: schadet allen Gegnern in der Nähe des Organs.",
+		"cat": "weapon", "col": Color(0.8, 1.0, 0.3), "shape": "acid", "unlock": 60,
+		"weapon": {"type": "aura", "dps": 10.0, "radius": 60.0}, "mass": 0.6},
+	"harpoon": {"name": "Pilus-Harpune", "desc": "[LMT] Langsamer, durchschlagender Pfeil.",
+		"cat": "weapon", "col": Color(0.9, 0.6, 1.0), "shape": "harpoon", "unlock": 65,
+		"weapon": {"type": "shooter", "dmg": 24.0, "cd": 0.9, "speed": 700.0, "count": 1, "spread": 0.0, "pierce": 3,
+			"energy": 8.0, "poison": 0.0, "slow": 0.0, "homing": false, "radial": false, "life": 1.1, "size": 6.0}, "mass": 0.7},
+	"lance": {"name": "Kalkdorn", "desc": "Riesiger Stachel: brutaler Rammschaden, aber schwer.",
+		"cat": "weapon", "col": Color(1.0, 0.3, 0.5), "shape": "lance", "unlock": 80,
+		"weapon": {"type": "spike", "dmg": 30.0}, "mass": 1.4},
+	"stinger": {"name": "Nesselkapsel", "desc": "[LMT] Schwerer Nesselschuss, verlangsamt stark.",
+		"cat": "weapon", "col": Color(1.0, 0.5, 0.8), "shape": "stinger", "unlock": 55,
+		"weapon": {"type": "shooter", "dmg": 32.0, "cd": 1.3, "speed": 600.0, "count": 1, "spread": 0.0, "pierce": 0,
+			"energy": 10.0, "poison": 0.0, "slow": 1.5, "homing": false, "radial": false, "life": 1.2, "size": 9.0}, "mass": 0.8},
+
+	# ---------- Verteidigung ----------
+	"wall": {"name": "Zellwand", "desc": "Robuste Wand: Leben und Panzerung. Schwer.",
+		"cat": "defense", "col": Color(0.7, 0.75, 0.6), "shape": "wall", "unlock": 0,
+		"stats": {"hp": 30.0, "armor": 3.0}, "mass": 1.3},
+	"slime": {"name": "Schleimkapsel", "desc": "Glitschige Hülle: Leben und Ausweichen.",
+		"cat": "defense", "col": Color(0.6, 1.0, 0.8), "shape": "slime", "unlock": 30,
+		"stats": {"hp": 16.0, "dodge": 6.0}, "mass": 0.6},
+	"mirror": {"name": "Spiegelmembran", "desc": "Reflektiert Projektile und verletzt Angreifer im Nahkampf.",
+		"cat": "defense", "col": Color(0.8, 0.9, 1.0), "shape": "mirror", "unlock": 75,
+		"stats": {"thorns": 8.0, "reflect": 15.0}, "mass": 0.8},
+	"chitin": {"name": "Chitinpanzer", "desc": "Dicke Panzerung, macht etwas träge.",
+		"cat": "defense", "col": Color(0.8, 0.6, 0.3), "shape": "chitin", "unlock": 40,
+		"stats": {"armor": 7.0, "omni": -6.0}, "mass": 1.5},
+
+	# ---------- Organellen ----------
+	"mito": {"name": "Mitochondrium", "desc": "Kraftwerk: Energie-Regeneration und Angriffstempo.",
+		"cat": "utility", "col": Color(1.0, 0.5, 0.4), "shape": "mito", "unlock": 0,
+		"stats": {"energy_regen": 9.0, "rate_pct": 6.0}, "mass": 0.5},
+	"chloro": {"name": "Chloroplast", "desc": "Photosynthese: regeneriert Leben.",
+		"cat": "utility", "col": Color(0.3, 0.95, 0.3), "shape": "chloro", "unlock": 0,
+		"stats": {"regen": 1.6}, "mass": 0.5},
+	"vacuole": {"name": "Speichervakuole", "desc": "Mehr Energie und größerer Sammelradius.",
+		"cat": "utility", "col": Color(0.5, 0.75, 1.0), "shape": "vacuole", "unlock": 25,
+		"stats": {"energy": 40.0, "pickup": 50.0}, "mass": 0.5},
+	"ribosome": {"name": "Ribosom", "desc": "Proteinfabrik: mehr Schaden.",
+		"cat": "utility", "col": Color(0.9, 0.4, 0.6), "shape": "ribosome", "unlock": 35,
+		"stats": {"dmg_pct": 14.0}, "mass": 0.4},
+	"lyso": {"name": "Lysosom", "desc": "Verdaut Beute: Heilung pro Kill und Lebensraub.",
+		"cat": "utility", "col": Color(0.85, 0.3, 0.9), "shape": "lyso", "unlock": 45,
+		"stats": {"kill_heal": 5.0, "lifesteal": 2.0}, "mass": 0.4},
+	"eye": {"name": "Augenfleck", "desc": "Lichtsinn: höhere kritische Trefferchance.",
+		"cat": "utility", "col": Color(1.0, 0.3, 0.3), "shape": "eye", "unlock": 40,
+		"stats": {"crit": 9.0}, "mass": 0.3},
+	"golgi": {"name": "Golgi-Apparat", "desc": "Verpackt Wirkstoffe schneller: Angriffstempo.",
+		"cat": "utility", "col": Color(1.0, 0.75, 0.4), "shape": "golgi", "unlock": 50,
+		"stats": {"rate_pct": 16.0}, "mass": 0.4},
+	"mitosis": {"name": "Mitosekern", "desc": "Schnürt regelmäßig einen kleinen Kampfklon ab.",
+		"cat": "utility", "col": Color(0.7, 1.0, 0.9), "shape": "mitosis", "unlock": 90,
+		"weapon": {"type": "spawner", "cd": 9.0}, "mass": 0.8},
+	"plasmid": {"name": "Plasmid", "desc": "Fremde Gene: mehr DNA und Biomasse.",
+		"cat": "utility", "col": Color(0.4, 1.0, 1.0), "shape": "plasmid", "unlock": 60,
+		"stats": {"dna_pct": 25.0, "bio_pct": 15.0}, "mass": 0.2},
+	"peroxi": {"name": "Peroxisom", "desc": "Reaktive Stoffe: mehr Giftschaden, Gegner explodieren manchmal.",
+		"cat": "utility", "col": Color(1.0, 1.0, 0.5), "shape": "peroxi", "unlock": 85,
+		"stats": {"poison_pct": 40.0, "explode_kill": 8.0}, "mass": 0.4},
+
+	# ---------- Fusionsteile (nur durch Evolutionsrezepte) ----------
+	"venom_spike": {"name": "Giftstachel", "desc": "Rammstachel, der zusätzlich vergiftet.",
+		"cat": "weapon", "col": Color(0.7, 1.0, 0.3), "shape": "spike", "unlock": -2,
+		"weapon": {"type": "spike", "dmg": 18.0, "poison": 8.0}, "mass": 0.5},
+	"storm_flagellum": {"name": "Blitzgeißel", "desc": "Schub plus elektrische Aura am Schwanz.",
+		"cat": "move", "col": Color(0.5, 0.85, 1.0), "shape": "twin", "unlock": -2, "thrust": 190.0,
+		"weapon": {"type": "aura", "dps": 9.0, "radius": 50.0}, "mass": 0.7},
+	"hydra_maw": {"name": "Hydraschlund", "desc": "[LMT] Gewaltiger Biss; Beute wird manchmal zu Klonen.",
+		"cat": "weapon", "col": Color(1.0, 0.4, 0.5), "shape": "mouth", "unlock": -2,
+		"weapon": {"type": "melee", "dmg": 32.0, "cd": 0.6, "range": 44.0, "arc": 1.6, "heal": 0.4, "knock": 240.0},
+		"stats": {"minion_kill": 20.0}, "mass": 0.9},
+	"prism": {"name": "Prismenauge", "desc": "[LMT] Fächert fünf Lichtsporen, hohe Krit-Chance.",
+		"cat": "weapon", "col": Color(1.0, 0.6, 1.0), "shape": "eye", "unlock": -2,
+		"weapon": {"type": "shooter", "dmg": 8.0, "cd": 0.6, "speed": 560.0, "count": 5, "spread": 0.6, "pierce": 0,
+			"energy": 8.0, "poison": 0.0, "slow": 0.0, "homing": false, "radial": false, "life": 0.9, "size": 5.0},
+		"stats": {"crit": 12.0}, "mass": 0.5},
+	"bulwark": {"name": "Bollwerk", "desc": "Spiegelnde Festungswand.",
+		"cat": "defense", "col": Color(0.85, 0.9, 1.0), "shape": "mirror", "unlock": -2,
+		"stats": {"hp": 50.0, "armor": 6.0, "thorns": 12.0, "reflect": 10.0}, "mass": 1.6},
+	"plasma_jet": {"name": "Plasmadüse", "desc": "[Leertaste] Sprint, der am Ziel einen Stromstoß auslöst.",
+		"cat": "move", "col": Color(0.6, 0.7, 1.0), "shape": "jet", "unlock": -2,
+		"weapon": {"type": "dash", "power": 780.0, "cd": 1.1, "pulse_dmg": 30.0}, "mass": 0.7},
+	"spore_cloud": {"name": "Sporenwolke", "desc": "Giftige Aura mit großem Radius.",
+		"cat": "weapon", "col": Color(0.9, 1.0, 0.4), "shape": "acid", "unlock": -2,
+		"weapon": {"type": "aura", "dps": 16.0, "radius": 85.0, "poison": 4.0}, "stats": {"poison_pct": 20.0}, "mass": 0.6},
+	"sniper_eye": {"name": "Scharfschützenauge", "desc": "[LMT] Extrem schnelle, durchschlagende Nadeln.",
+		"cat": "weapon", "col": Color(1.0, 0.95, 0.8), "shape": "needle", "unlock": -2,
+		"weapon": {"type": "shooter", "dmg": 14.0, "cd": 0.2, "speed": 1150.0, "count": 1, "spread": 0.02, "pierce": 1,
+			"energy": 3.0, "poison": 0.0, "slow": 0.0, "homing": false, "radial": false, "life": 0.9, "size": 4.0},
+		"stats": {"crit": 15.0}, "mass": 0.5},
+
+	# ---------- Boss-Teile (nur von Bossen) ----------
+	"boss_tentacle": {"name": "Ur-Tentakel", "desc": "[LMT] Beute der Ur-Amöbe. Peitscht in riesigem Bogen und saugt Leben.",
+		"cat": "weapon", "col": Color(0.4, 1.0, 0.9), "shape": "tentacle", "unlock": -3, "boss": "ursuppe",
+		"weapon": {"type": "melee", "dmg": 45.0, "cd": 0.7, "range": 85.0, "arc": 2.6, "heal": 0.15, "knock": 320.0}, "mass": 1.0},
+	"boss_magma": {"name": "Magmaherz", "desc": "Beute des Schlotwurms. Glühende Aura, starke Regeneration.",
+		"cat": "weapon", "col": Color(1.0, 0.45, 0.1), "shape": "magma", "unlock": -3, "boss": "schlot",
+		"weapon": {"type": "aura", "dps": 24.0, "radius": 95.0}, "stats": {"regen": 3.0, "hp": 30.0}, "mass": 1.2},
+	"boss_cryo": {"name": "Kryokristall", "desc": "[LMT] Beute der Frostdiatomee. Schießt Eissplitter in alle Richtungen.",
+		"cat": "weapon", "col": Color(0.6, 0.95, 1.0), "shape": "cryo", "unlock": -3, "boss": "eis",
+		"weapon": {"type": "shooter", "dmg": 12.0, "cd": 1.0, "speed": 450.0, "count": 10, "spread": 0.0, "pierce": 0,
+			"energy": 12.0, "poison": 0.0, "slow": 1.2, "homing": false, "radial": true, "life": 1.1, "size": 6.0}, "mass": 0.8},
+	"boss_prion": {"name": "Prionenkrone", "desc": "Beute der Prionenkönigin. Getötete Gegner explodieren in Kettenreaktionen.",
+		"cat": "utility", "col": Color(0.85, 1.0, 0.2), "shape": "crown", "unlock": -3, "boss": "saeure",
+		"stats": {"explode_kill": 35.0, "poison_pct": 50.0, "dmg_pct": 10.0}, "mass": 0.6},
+	"boss_phage": {"name": "Phagen-Injektor", "desc": "[LMT] Beute der Makrophage. Zielsuchende Phagen, Opfer werden zu Klonen.",
+		"cat": "weapon", "col": Color(1.0, 0.35, 0.45), "shape": "injector", "unlock": -3, "boss": "blut",
+		"weapon": {"type": "shooter", "dmg": 16.0, "cd": 0.45, "speed": 520.0, "count": 2, "spread": 0.25, "pierce": 0,
+			"energy": 5.0, "poison": 0.0, "slow": 0.0, "homing": true, "radial": false, "life": 1.6, "size": 6.0},
+		"stats": {"minion_kill": 15.0}, "mass": 0.8},
+	"boss_genesis": {"name": "Genesis-Kern", "desc": "Beute des Ersten. Ein zweites Herz voller Urkraft.",
+		"cat": "utility", "col": Color(1.0, 0.85, 1.0), "shape": "genesis", "unlock": -3, "boss": "kern",
+		"stats": {"hp": 60.0, "regen": 4.0, "dmg_pct": 30.0, "rate_pct": 25.0, "proj_bonus": 1.0}, "mass": 1.0},
+}
+
+var RECIPES := {
+	"spike|toxin": "venom_spike",
+	"electro|flagellum": "storm_flagellum",
+	"mitosis|mouth": "hydra_maw",
+	"eye|spore": "prism",
+	"mirror|wall": "bulwark",
+	"electro|jet": "plasma_jet",
+	"acid|spore": "spore_cloud",
+	"eye|needle": "sniper_eye",
+}
+
+var BIOMES := {
+	"ursuppe": {"name": "Ursuppe", "seg": 0, "bg": Color(0.02, 0.1, 0.12), "wall": Color(0.1, 0.45, 0.42),
+		"pal": [Color(0.2, 0.9, 0.8), Color(0.4, 1.0, 0.5), Color(0.3, 0.6, 1.0)], "hue": 0.45,
+		"prefs": ["spike", "mouth", "flagellum", "cilia", "toxin", "chloro"],
+		"boss": "Ur-Amöbe", "boss_part": "boss_tentacle"},
+	"schlot": {"name": "Thermalschlot", "seg": 1, "bg": Color(0.13, 0.04, 0.03), "wall": Color(0.55, 0.18, 0.06),
+		"pal": [Color(1.0, 0.5, 0.15), Color(1.0, 0.8, 0.3), Color(1.0, 0.3, 0.3)], "hue": 0.04,
+		"prefs": ["spike", "lance", "claw", "acid", "flagellum", "wall", "chitin"],
+		"boss": "Schlotwurm", "boss_part": "boss_magma"},
+	"eis": {"name": "Eismeer", "seg": 1, "bg": Color(0.03, 0.07, 0.16), "wall": Color(0.35, 0.6, 0.85),
+		"pal": [Color(0.6, 0.9, 1.0), Color(0.9, 0.95, 1.0), Color(0.4, 0.6, 1.0)], "hue": 0.56,
+		"prefs": ["needle", "harpoon", "stinger", "cilia", "chitin", "fin"],
+		"boss": "Frostdiatomee", "boss_part": "boss_cryo"},
+	"saeure": {"name": "Säuresumpf", "seg": 2, "bg": Color(0.06, 0.09, 0.02), "wall": Color(0.45, 0.55, 0.1),
+		"pal": [Color(0.8, 1.0, 0.2), Color(0.7, 0.3, 1.0), Color(1.0, 1.0, 0.4)], "hue": 0.22,
+		"prefs": ["toxin", "spore", "acid", "slime", "peroxi", "pseudopod"],
+		"boss": "Prionenkönigin", "boss_part": "boss_prion"},
+	"blut": {"name": "Wirtsblutbahn", "seg": 2, "bg": Color(0.13, 0.02, 0.05), "wall": Color(0.6, 0.1, 0.2),
+		"pal": [Color(1.0, 0.3, 0.4), Color(1.0, 0.6, 0.7), Color(0.9, 0.9, 1.0)], "hue": 0.97,
+		"prefs": ["mouth", "claw", "electro", "jet", "mirror", "lyso"],
+		"boss": "Makrophage", "boss_part": "boss_phage"},
+	"kern": {"name": "Urozean-Kern", "seg": 3, "bg": Color(0.05, 0.02, 0.11), "wall": Color(0.45, 0.2, 0.7),
+		"pal": [Color(0.8, 0.5, 1.0), Color(1.0, 0.85, 0.4), Color(0.4, 0.9, 1.0)], "hue": 0.78,
+		"prefs": ["harpoon", "electro", "lance", "spore", "mouth", "twin_flagellum", "golgi", "mirror"],
+		"boss": "Der Erste", "boss_part": "boss_genesis"},
+}
+const SEG_BIOMES := [["ursuppe"], ["schlot", "eis"], ["saeure", "blut"], ["kern"]]
+
+var _uid := 0
+
+
+func rarity_mult(r: int) -> float:
+	return RARITY_MULT[clampi(r, 0, 4)]
+
+
+func rarity_color(r: int) -> Color:
+	return RARITY_COLORS[clampi(r, 0, 4)]
+
+
+func make_inst(id: String, rarity: int, rng: RandomNumberGenerator = null) -> Dictionary:
+	_uid += 1
+	var inst := {"id": id, "rarity": rarity, "mods": [], "uid": _uid}
+	if rng != null and id != "nucleus":
+		for k in RARITY_MODS[clampi(rarity, 0, 4)]:
+			inst["mods"].append(roll_mod(rng, rarity))
+	return inst
+
+
+func roll_mod(rng: RandomNumberGenerator, rarity: int) -> Array:
+	var pool: Array = MOD_POOL
+	if rarity >= 3 and rng.randf() < 0.35:
+		pool = RARE_MODS
+	var m: Array = pool[rng.randi() % pool.size()]
+	var v: float = rng.randf_range(float(m[1]), float(m[2])) * (1.0 + rarity * 0.15)
+	v = snappedf(v, 0.1) if m[0] == "regen" else roundf(v)
+	if m[0] == "proj_bonus" or m[0] == "pierce_bonus":
+		v = 1.0
+	return [m[0], v]
+
+
+func roll_rarity(rng: RandomNumberGenerator, diff: float, luck: float, min_r: int = 0) -> int:
+	var w: Array = [60.0, 26.0, 10.0, 3.5, 0.8]
+	var boost: float = 1.0 + diff * 0.18 + luck
+	for i in range(1, 5):
+		w[i] = float(w[i]) * pow(boost, i * 0.8)
+	var total := 0.0
+	for i in range(min_r, 5):
+		total += float(w[i])
+	var x: float = rng.randf() * total
+	for i in range(min_r, 5):
+		x -= float(w[i])
+		if x <= 0.0:
+			return i
+	return 4
+
+
+func drop_pool() -> Array:
+	var out: Array = []
+	for id in PARTS:
+		var def: Dictionary = PARTS[id]
+		if def["cat"] == "core" or int(def["unlock"]) < 0:
+			continue
+		if Meta.part_unlocked(id):
+			out.append(id)
+	return out
+
+
+func roll_part(rng: RandomNumberGenerator, diff: float, luck: float, min_r: int = 0) -> Dictionary:
+	var pool := drop_pool()
+	var id: String = pool[rng.randi() % pool.size()]
+	return make_inst(id, roll_rarity(rng, diff, luck, min_r), rng)
+
+
+# ------------------------------------------------------------------ Fusion
+
+func recipe_key(a: String, b: String) -> String:
+	return a + "|" + b if a < b else b + "|" + a
+
+
+func fusion_preview(a: Dictionary, b: Dictionary) -> Dictionary:
+	var ra := int(a["rarity"])
+	var rb := int(b["rarity"])
+	if a["id"] == b["id"]:
+		if ra != rb:
+			return {"ok": false, "text": "Gleiche Teile brauchen dieselbe Rarität."}
+		if ra >= 4:
+			return {"ok": false, "text": "Bereits legendär – höher geht es nicht."}
+		return {"ok": true, "id": a["id"], "rarity": ra + 1,
+			"text": "Ergebnis: %s (%s)" % [PARTS[a["id"]]["name"], RARITY_NAMES[ra + 1]]}
+	var key := recipe_key(a["id"], b["id"])
+	if RECIPES.has(key):
+		if not Meta.has_upgrade("recipes"):
+			return {"ok": false, "text": "Evolutionsrezept erkannt! Schalte „Evolutionsrezepte“ im Genlabor frei."}
+		var r: int = maxi(ra, rb)
+		var rid: String = RECIPES[key]
+		return {"ok": true, "id": rid, "rarity": r,
+			"text": "Evolution: %s (%s)" % [PARTS[rid]["name"], RARITY_NAMES[r]]}
+	return {"ok": false, "text": "Diese Teile lassen sich nicht verschmelzen."}
+
+
+func fuse(a: Dictionary, b: Dictionary, rng: RandomNumberGenerator) -> Dictionary:
+	var pv := fusion_preview(a, b)
+	if not pv["ok"]:
+		return {}
+	var r: int = pv["rarity"]
+	var inst := make_inst(pv["id"], r, rng)
+	# Mutationen der Eltern werden vererbt (eine mehr als normal möglich)
+	var inherited: Array = (a["mods"] as Array) + (b["mods"] as Array)
+	inherited.shuffle()
+	while (inst["mods"] as Array).size() < RARITY_MODS[r] + 1 and inherited.size() > 0:
+		inst["mods"].append(inherited.pop_back())
+	return inst
+
+
+# ------------------------------------------------------------------ Texte
+
+func inst_title(inst: Dictionary) -> String:
+	return "%s  [%s]" % [PARTS[inst["id"]]["name"], RARITY_NAMES[int(inst["rarity"])]]
+
+
+func _fmt(v: float) -> String:
+	if absf(v - roundf(v)) < 0.05:
+		return str(int(roundf(v)))
+	return "%.1f" % v
+
+
+func inst_rich(inst: Dictionary) -> String:
+	var def: Dictionary = PARTS[inst["id"]]
+	var r := int(inst["rarity"])
+	var m := rarity_mult(r)
+	var col := rarity_color(r).to_html(false)
+	var s := "[color=#%s][b]%s[/b] – %s[/color]\n" % [col, def["name"], RARITY_NAMES[r]]
+	s += "[color=#aabbcc]%s[/color]\n" % def["desc"]
+	if def.has("thrust"):
+		s += "Schub: %s\n" % _fmt(float(def["thrust"]) * m)
+	if def.has("weapon"):
+		s += weapon_text(def["weapon"], m) + "\n"
+	var st: Dictionary = def.get("stats", {})
+	for k in st:
+		var v: float = float(st[k])
+		if v > 0.0:
+			v *= m
+		s += "%s%s %s\n" % ["+" if v > 0.0 else "", _fmt(v), STAT_NAMES.get(k, k)]
+	for mod in inst["mods"]:
+		s += "[color=#ffdd66]Mutation: +%s %s[/color]\n" % [_fmt(float(mod[1])), STAT_NAMES.get(mod[0], mod[0])]
+	return s.strip_edges()
+
+
+func inst_plain(inst: Dictionary) -> String:
+	var rx := RegEx.new()
+	rx.compile("\\[[^\\]]*\\]")
+	return rx.sub(inst_rich(inst), "", true)
+
+
+func weapon_text(w: Dictionary, m: float) -> String:
+	match w["type"]:
+		"spike":
+			var t := "Kontakt: %s Schaden (mehr bei Tempo)" % _fmt(float(w["dmg"]) * m)
+			if w.has("poison"):
+				t += ", Gift %s/s" % _fmt(float(w["poison"]) * m)
+			return t
+		"melee":
+			return "[LMT] Nahkampf: %s Schaden alle %.2fs" % [_fmt(float(w["dmg"]) * m), float(w["cd"])]
+		"shooter":
+			var t2 := "[LMT] Projektil: %s Schaden" % _fmt(float(w["dmg"]) * m)
+			if int(w["count"]) > 1:
+				t2 += " ×%d" % int(w["count"])
+			t2 += " alle %.2fs" % float(w["cd"])
+			if float(w["poison"]) > 0.0:
+				t2 += ", Gift"
+			if float(w["slow"]) > 0.0:
+				t2 += ", verlangsamt"
+			if w["homing"]:
+				t2 += ", zielsuchend"
+			return t2
+		"pulse":
+			return "[RMT] Puls: %s Schaden, Radius %d" % [_fmt(float(w["dmg"]) * m), int(w["radius"])]
+		"aura":
+			return "Aura: %s Schaden/s, Radius %d" % [_fmt(float(w["dps"]) * m), int(w["radius"])]
+		"spawner":
+			return "Erzeugt alle %ds einen Klon" % int(w["cd"])
+		"dash":
+			return "[Leertaste] Sprint, Stärke %s" % _fmt(float(w["power"]) * m)
+	return ""
+
+
+# ------------------------------------------------------------------ Generatoren
+
+func _weapon_rot(spot: Vector2i) -> int:
+	# Waffen schauen nach vorn bzw. schräg nach vorn
+	if spot.y == 0:
+		return 0
+	return 1 if spot.y > 0 else 5
+
+
+func _thrust_rot(spot: Vector2i) -> int:
+	var o := CellDesign.outward_rot(spot.x, spot.y)
+	if o == 2 or o == 3 or o == 4:
+		return o
+	return 3
+
+
+func random_free_spot(d: CellDesign, rng: RandomNumberGenerator, max_r: int = 4) -> Vector2i:
+	var spots: Array = []
+	for p in d.parts:
+		for dir in CellDesign.DIRS:
+			var h := Vector2i(int(p["q"]), int(p["r"])) + (dir as Vector2i)
+			if CellDesign.hex_dist(h, Vector2i.ZERO) <= max_r and d.can_place(h.x, h.y) and not spots.has(h):
+				spots.append(h)
+	if spots.is_empty():
+		return Vector2i(999, 999)
+	return spots[rng.randi() % spots.size()]
+
+
+func place_auto(d: CellDesign, inst: Dictionary, spot: Vector2i) -> int:
+	var def: Dictionary = PARTS[inst["id"]]
+	var rot := CellDesign.outward_rot(spot.x, spot.y)
+	if def.has("thrust") or (def.has("weapon") and def["weapon"]["type"] == "dash"):
+		rot = _thrust_rot(spot)
+	elif def["cat"] == "weapon":
+		rot = _weapon_rot(spot)
+	d.add_part(inst, spot.x, spot.y, rot)
+	return rot
+
+
+func gen_enemy_design(biome_id: String, diff: float, rng: RandomNumberGenerator, size_bonus: int = 0) -> CellDesign:
+	var b: Dictionary = BIOMES[biome_id]
+	var d := CellDesign.new()
+	d.init_nucleus()
+	d.color = Color.from_hsv(fposmod(float(b["hue"]) + rng.randf_range(-0.08, 0.08), 1.0),
+		rng.randf_range(0.5, 0.85), rng.randf_range(0.75, 1.0))
+	d.wobble = rng.randf_range(0.6, 1.6)
+	var prefs: Array = b["prefs"]
+	var weapons: Array = prefs.filter(func(x): return PARTS[x]["cat"] == "weapon")
+	var movers: Array = prefs.filter(func(x): return PARTS[x].has("thrust"))
+	if weapons.is_empty():
+		weapons = ["spike"]
+	if movers.is_empty():
+		movers = ["flagellum"]
+	var generic := ["wall", "mito", "chloro", "cilia", "spike", "flagellum", "ribosome"]
+	var n := clampi(1 + int(diff * 0.45) + size_bonus + rng.randi_range(0, 1), 1, 16)
+	var rd := diff * 0.6
+	d.add_part(make_inst(weapons[rng.randi() % weapons.size()], roll_rarity(rng, rd, 0.0), rng), 1, 0, 0)
+	n -= 1
+	if n > 0:
+		d.add_part(make_inst(movers[rng.randi() % movers.size()], roll_rarity(rng, rd, 0.0), rng), -1, 0, 3)
+		n -= 1
+	var tries := 0
+	while n > 0 and tries < 80:
+		tries += 1
+		var id: String = prefs[rng.randi() % prefs.size()] if rng.randf() < 0.7 else generic[rng.randi() % generic.size()]
+		var spot := random_free_spot(d, rng)
+		if spot.x == 999:
+			break
+		var inst := make_inst(id, roll_rarity(rng, rd, 0.0), rng)
+		var rot := place_auto(d, inst, spot)
+		n -= 1
+		var ms := CellDesign.mirror_hex(spot)
+		if n > 0 and ms != spot and d.can_place(ms.x, ms.y):
+			d.add_part(make_inst(id, int(inst["rarity"]), rng), ms.x, ms.y, CellDesign.mirror_rot(rot))
+			n -= 1
+	return d
+
+
+func gen_boss_design(biome_id: String, diff: float, rng: RandomNumberGenerator) -> CellDesign:
+	var b: Dictionary = BIOMES[biome_id]
+	var d := gen_enemy_design(biome_id, diff + 3.0, rng, 7)
+	d.cell_name = b["boss"]
+	d.wobble = 2.2
+	# Das Boss-Teil vorn einsetzen, damit es sofort sichtbar und gefährlich ist
+	var bp := make_inst(b["boss_part"], 3, rng)
+	var def: Dictionary = PARTS[b["boss_part"]]
+	if def.has("weapon"):
+		d.parts[1]["inst"] = bp
+	else:
+		var spot := random_free_spot(d, rng, 5)
+		if spot.x != 999:
+			place_auto(d, bp, spot)
+	d.mark_dirty()
+	return d
+
+
+func minion_design(color: Color) -> CellDesign:
+	var d := CellDesign.new()
+	d.init_nucleus()
+	d.color = color.lightened(0.25)
+	d.add_part(make_inst("spike", 0), 1, 0, 0)
+	d.add_part(make_inst("flagellum", 0), -1, 0, 3)
+	return d

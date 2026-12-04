@@ -1,0 +1,506 @@
+extends Node
+## Hauptsteuerung: Menüs, Genlabor (Metaprogression), Ahnenarchiv, Lauf-Ablauf, Pause.
+
+var ui_layer: CanvasLayer
+var hud_layer: CanvasLayer
+var hud: Hud
+var arena: Arena = null
+var editor: CellEditor = null
+var backdrop: Node2D = null
+var backdrop_cam: Camera2D = null
+var pause_box: Control = null
+var ui_theme: Theme
+var t := 0.0
+
+
+func _ready() -> void:
+	process_mode = Node.PROCESS_MODE_ALWAYS
+	randomize()
+	_setup_input()
+	_setup_env()
+	ui_theme = _make_theme()
+	hud_layer = CanvasLayer.new()
+	hud_layer.layer = 5
+	add_child(hud_layer)
+	hud = Hud.new()
+	hud_layer.add_child(hud)
+	hud.visible = false
+	ui_layer = CanvasLayer.new()
+	ui_layer.layer = 10
+	add_child(ui_layer)
+	show_main_menu()
+
+
+# ------------------------------------------------------------------ Grundsetup
+
+func _add_key(action: String, keys: Array) -> void:
+	if not InputMap.has_action(action):
+		InputMap.add_action(action)
+	for k in keys:
+		var ev := InputEventKey.new()
+		ev.physical_keycode = k
+		InputMap.action_add_event(action, ev)
+
+
+func _add_mouse(action: String, btn: MouseButton) -> void:
+	if not InputMap.has_action(action):
+		InputMap.add_action(action)
+	var ev := InputEventMouseButton.new()
+	ev.button_index = btn
+	InputMap.action_add_event(action, ev)
+
+
+func _setup_input() -> void:
+	_add_key("move_up", [KEY_W, KEY_UP])
+	_add_key("move_down", [KEY_S, KEY_DOWN])
+	_add_key("move_left", [KEY_A, KEY_LEFT])
+	_add_key("move_right", [KEY_D, KEY_RIGHT])
+	_add_key("dash", [KEY_SPACE, KEY_SHIFT])
+	_add_key("interact", [KEY_E, KEY_F])
+	_add_key("pause", [KEY_ESCAPE])
+	_add_mouse("primary", MOUSE_BUTTON_LEFT)
+	_add_mouse("secondary", MOUSE_BUTTON_RIGHT)
+	_add_key("secondary", [KEY_Q])
+
+
+func _setup_env() -> void:
+	var env := Environment.new()
+	env.background_mode = Environment.BG_CANVAS
+	env.glow_enabled = true
+	env.glow_intensity = 0.9
+	env.glow_strength = 1.0
+	env.glow_bloom = 0.04
+	env.glow_hdr_threshold = 1.0
+	env.glow_blend_mode = Environment.GLOW_BLEND_MODE_SCREEN
+	env.set_glow_level(1, 0.0)
+	env.set_glow_level(2, 1.0)
+	env.set_glow_level(3, 1.0)
+	env.set_glow_level(4, 0.6)
+	var we := WorldEnvironment.new()
+	we.environment = env
+	add_child(we)
+
+
+func _make_theme() -> Theme:
+	var th := Theme.new()
+	th.default_font_size = 18
+	var normal := StyleBoxFlat.new()
+	normal.bg_color = Color(0.06, 0.16, 0.2, 0.95)
+	normal.border_color = Color(0.25, 0.75, 0.7, 0.7)
+	normal.set_border_width_all(2)
+	normal.set_corner_radius_all(10)
+	normal.set_content_margin_all(10)
+	var hover := normal.duplicate() as StyleBoxFlat
+	hover.bg_color = Color(0.1, 0.28, 0.32, 0.95)
+	hover.border_color = Color(0.45, 1.0, 0.9)
+	var pressed := normal.duplicate() as StyleBoxFlat
+	pressed.bg_color = Color(0.15, 0.4, 0.4, 0.95)
+	pressed.border_color = Color(0.6, 1.0, 0.95)
+	var disabled := normal.duplicate() as StyleBoxFlat
+	disabled.bg_color = Color(0.05, 0.08, 0.1, 0.8)
+	disabled.border_color = Color(0.2, 0.3, 0.3, 0.5)
+	th.set_stylebox("normal", "Button", normal)
+	th.set_stylebox("hover", "Button", hover)
+	th.set_stylebox("pressed", "Button", pressed)
+	th.set_stylebox("hover_pressed", "Button", pressed)
+	th.set_stylebox("disabled", "Button", disabled)
+	th.set_stylebox("focus", "Button", StyleBoxEmpty.new())
+	th.set_color("font_color", "Button", Color(0.85, 1.0, 0.97))
+	th.set_color("font_disabled_color", "Button", Color(0.4, 0.5, 0.5))
+	var panel := StyleBoxFlat.new()
+	panel.bg_color = Color(0.03, 0.08, 0.12, 0.92)
+	panel.border_color = Color(0.25, 0.8, 0.75, 0.5)
+	panel.set_border_width_all(2)
+	panel.set_corner_radius_all(16)
+	panel.set_content_margin_all(22)
+	th.set_stylebox("panel", "PanelContainer", panel)
+	th.set_color("font_color", "Label", Color(0.85, 0.95, 1.0))
+	return th
+
+
+func _unhandled_input(event: InputEvent) -> void:
+	if event.is_action_pressed("pause") and arena != null and editor == null and not arena.ended:
+		if pause_box == null:
+			_show_pause()
+		else:
+			_hide_pause()
+		get_viewport().set_input_as_handled()
+
+
+func _process(delta: float) -> void:
+	t += delta
+	if backdrop_cam != null and is_instance_valid(backdrop_cam):
+		backdrop_cam.position = Vector2(t * 40.0, sin(t * 0.2) * 200.0)
+
+
+# ------------------------------------------------------------------ UI-Helfer
+
+func _clear_ui() -> void:
+	for c in ui_layer.get_children():
+		c.queue_free()
+	editor = null
+	pause_box = null
+
+
+func _root() -> Control:
+	var root := Control.new()
+	root.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	root.theme = ui_theme
+	ui_layer.add_child(root)
+	return root
+
+
+func _center_panel(root: Control, min_w: float = 520.0) -> VBoxContainer:
+	var cc := CenterContainer.new()
+	cc.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	root.add_child(cc)
+	var panel := PanelContainer.new()
+	panel.custom_minimum_size = Vector2(min_w, 0)
+	cc.add_child(panel)
+	var vb := VBoxContainer.new()
+	vb.add_theme_constant_override("separation", 12)
+	panel.add_child(vb)
+	return vb
+
+
+func _label(parent: Control, text: String, size: int = 18, col: Color = Color(0.85, 0.95, 1.0), center: bool = true) -> Label:
+	var l := Label.new()
+	l.text = text
+	l.add_theme_font_size_override("font_size", size)
+	l.add_theme_color_override("font_color", col)
+	if center:
+		l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	parent.add_child(l)
+	return l
+
+
+func _btn(parent: Control, text: String, cb: Callable, h: float = 48.0) -> Button:
+	var b := Button.new()
+	b.text = text
+	b.custom_minimum_size = Vector2(0, h)
+	b.pressed.connect(cb)
+	parent.add_child(b)
+	return b
+
+
+func _show_backdrop(biome_id: String) -> void:
+	_remove_backdrop()
+	backdrop = Node2D.new()
+	add_child(backdrop)
+	var pf := ParallaxField.new()
+	backdrop.add_child(pf)
+	pf.setup(PartDB.BIOMES[biome_id], false, randi())
+	var pf2 := ParallaxField.new()
+	backdrop.add_child(pf2)
+	pf2.setup(PartDB.BIOMES[biome_id], true, randi())
+	backdrop_cam = Camera2D.new()
+	backdrop.add_child(backdrop_cam)
+	backdrop_cam.make_current()
+
+
+func _remove_backdrop() -> void:
+	if backdrop != null and is_instance_valid(backdrop):
+		backdrop.queue_free()
+	backdrop = null
+	backdrop_cam = null
+
+
+func _end_arena() -> void:
+	get_tree().paused = false
+	if arena != null and is_instance_valid(arena):
+		arena.queue_free()
+	arena = null
+	hud.arena = null
+	hud.visible = false
+
+
+# ------------------------------------------------------------------ Menüs
+
+func show_main_menu() -> void:
+	_end_arena()
+	_clear_ui()
+	_show_backdrop("ursuppe")
+	var root := _root()
+	var vb := _center_panel(root, 560.0)
+	_label(vb, "ROUGH-ER", 72, Color(0.45, 1.0, 0.9))
+	_label(vb, "Ein Zell-Roguelike der Evolution", 20, Color(0.7, 0.85, 1.0))
+	var d: Dictionary = Meta.data
+	_label(vb, "DNA: %d   ·   Läufe: %d   ·   Siege: %d" % [Meta.dna(), int(d["runs"]), int(d["wins"])], 17, Color(0.6, 0.85, 1.0))
+	_label(vb, "Ahnenarchiv: %d gefallene Zellen · %d Champions" % [(d["graveyard"] as Array).size(), (d["champions"] as Array).size()], 15, Color(0.75, 0.65, 1.0))
+	vb.add_child(HSeparator.new())
+	_btn(vb, "Neuer Lauf", show_start_select, 56.0)
+	_btn(vb, "Genlabor  (Metaprogression)", show_genlab)
+	_btn(vb, "Ahnenarchiv", show_archive)
+	_btn(vb, "Beenden", func(): get_tree().quit())
+
+
+func show_start_select() -> void:
+	_clear_ui()
+	var root := _root()
+	var cc := CenterContainer.new()
+	cc.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	root.add_child(cc)
+	var outer := VBoxContainer.new()
+	outer.add_theme_constant_override("separation", 18)
+	cc.add_child(outer)
+	_label(outer, "Wähle deinen Ursprung", 40, Color(0.45, 1.0, 0.9))
+	var hb := HBoxContainer.new()
+	hb.add_theme_constant_override("separation", 20)
+	outer.add_child(hb)
+	for sid in Run.STARTS:
+		var st: Dictionary = Run.STARTS[sid]
+		var panel := PanelContainer.new()
+		panel.custom_minimum_size = Vector2(320, 0)
+		hb.add_child(panel)
+		var vb := VBoxContainer.new()
+		vb.add_theme_constant_override("separation", 10)
+		panel.add_child(vb)
+		var pv := CellPreview.new()
+		pv.custom_minimum_size = Vector2(280, 220)
+		var d := CellDesign.new()
+		d.init_nucleus()
+		d.color = st["color"]
+		for p in st["parts"]:
+			d.add_part(PartDB.make_inst(p[0], 0), p[1], p[2], p[3])
+		pv.design = d
+		vb.add_child(pv)
+		_label(vb, st["name"], 28, st["color"])
+		var desc := _label(vb, st["desc"], 16, Color(0.75, 0.85, 0.95))
+		desc.custom_minimum_size = Vector2(280, 60)
+		_btn(vb, "Wählen", start_run.bind(sid))
+	var back := _btn(outer, "Zurück", show_main_menu)
+	back.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+	back.custom_minimum_size = Vector2(220, 44)
+
+
+func show_genlab() -> void:
+	_clear_ui()
+	var root := _root()
+	var cc := CenterContainer.new()
+	cc.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	root.add_child(cc)
+	var panel := PanelContainer.new()
+	panel.custom_minimum_size = Vector2(1150, 760)
+	cc.add_child(panel)
+	var outer := VBoxContainer.new()
+	outer.add_theme_constant_override("separation", 12)
+	panel.add_child(outer)
+	_label(outer, "GENLABOR", 40, Color(0.45, 1.0, 0.9))
+	_label(outer, "DNA: %d  –  dauerhafte Verbesserungen für alle zukünftigen Läufe" % Meta.dna(), 18, Color(0.55, 0.8, 1.0))
+	var hb := HBoxContainer.new()
+	hb.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	hb.add_theme_constant_override("separation", 20)
+	outer.add_child(hb)
+	# Spalte 1: Fähigkeiten / Kapazität
+	var col1 := _scroll_column(hb, "Mutationen & Fähigkeiten")
+	for u in Meta.UPGRADES:
+		var owned: bool = Meta.has_upgrade(u["id"])
+		_shop_row(col1, u["name"], u["desc"], int(u["cost"]), owned, func():
+			if Meta.buy_upgrade(u["id"]):
+				show_genlab())
+	# Spalte 2: Teile
+	var col2 := _scroll_column(hb, "Neue Teile in den Genpool")
+	var ids: Array = PartDB.PARTS.keys()
+	ids.sort_custom(func(a, b): return int(PartDB.PARTS[a]["unlock"]) < int(PartDB.PARTS[b]["unlock"]))
+	for id in ids:
+		var def: Dictionary = PartDB.PARTS[id]
+		var cost := int(def["unlock"])
+		if cost <= 0:
+			continue
+		_shop_row(col2, def["name"], def["desc"], cost, Meta.part_unlocked(id), func():
+			if Meta.buy_part(id):
+				show_genlab())
+	var info := "Evolutionsteile entstehen nur durch Fusion. Boss-Teile erbeutest du ausschließlich von ihren Bossen."
+	_label(outer, info, 14, Color(0.6, 0.7, 0.8))
+	var back := _btn(outer, "Zurück", show_main_menu)
+	back.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+	back.custom_minimum_size = Vector2(220, 44)
+
+
+func _scroll_column(parent: Control, title: String) -> VBoxContainer:
+	var vb := VBoxContainer.new()
+	vb.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	parent.add_child(vb)
+	_label(vb, title, 22, Color(1.0, 0.85, 0.5))
+	var sc := ScrollContainer.new()
+	sc.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	sc.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	vb.add_child(sc)
+	var inner := VBoxContainer.new()
+	inner.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	inner.add_theme_constant_override("separation", 6)
+	sc.add_child(inner)
+	return inner
+
+
+func _shop_row(parent: Control, title: String, desc: String, cost: int, owned: bool, cb: Callable) -> void:
+	var hb := HBoxContainer.new()
+	hb.add_theme_constant_override("separation", 10)
+	parent.add_child(hb)
+	var vb := VBoxContainer.new()
+	vb.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	hb.add_child(vb)
+	var l1 := _label(vb, title, 17, Color(0.9, 1.0, 0.95) if not owned else Color(0.5, 0.9, 0.6), false)
+	l1.autowrap_mode = TextServer.AUTOWRAP_OFF
+	var l2 := _label(vb, desc, 13, Color(0.6, 0.7, 0.8), false)
+	l2.custom_minimum_size = Vector2(300, 0)
+	var b := Button.new()
+	b.custom_minimum_size = Vector2(120, 40)
+	if owned:
+		b.text = "✓"
+		b.disabled = true
+	else:
+		b.text = "%d DNA" % cost
+		b.disabled = Meta.dna() < cost
+		b.pressed.connect(cb)
+	hb.add_child(b)
+
+
+func show_archive() -> void:
+	_clear_ui()
+	var root := _root()
+	var cc := CenterContainer.new()
+	cc.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	root.add_child(cc)
+	var panel := PanelContainer.new()
+	panel.custom_minimum_size = Vector2(1150, 760)
+	cc.add_child(panel)
+	var outer := VBoxContainer.new()
+	outer.add_theme_constant_override("separation", 12)
+	panel.add_child(outer)
+	_label(outer, "AHNENARCHIV", 40, Color(0.8, 0.6, 1.0))
+	_label(outer, "Gescheiterte Zellen kehren als Gegner zurück. Siegreiche Zellen werden zu Champions – und damit zu Bossen.", 16, Color(0.7, 0.75, 0.9))
+	var sc := ScrollContainer.new()
+	sc.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	outer.add_child(sc)
+	var grid := GridContainer.new()
+	grid.columns = 5
+	grid.add_theme_constant_override("h_separation", 12)
+	grid.add_theme_constant_override("v_separation", 12)
+	sc.add_child(grid)
+	var entries: Array = []
+	for c in Meta.data["champions"]:
+		entries.append({"d": c["design"], "champ": true})
+	var g: Array = Meta.data["graveyard"]
+	for i in range(g.size() - 1, -1, -1):
+		entries.append({"d": g[i]["design"], "champ": false})
+	if entries.is_empty():
+		_label(outer, "Noch leer. Jede Zelle, die du baust, wird Teil dieser Geschichte.", 18, Color(0.6, 0.7, 0.8))
+	for e in entries:
+		var vb := VBoxContainer.new()
+		grid.add_child(vb)
+		var pv := CellPreview.new()
+		pv.custom_minimum_size = Vector2(200, 160)
+		pv.design = CellDesign.from_dict(e["d"])
+		vb.add_child(pv)
+		_label(vb, ("★ " if e["champ"] else "") + pv.design.cell_name, 15, Color(1.0, 0.85, 0.4) if e["champ"] else Color(0.8, 0.7, 1.0))
+	var back := _btn(outer, "Zurück", show_main_menu)
+	back.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+	back.custom_minimum_size = Vector2(220, 44)
+
+
+# ------------------------------------------------------------------ Lauf
+
+func start_run(sid: String) -> void:
+	Run.new_run(sid)
+	_clear_ui()
+	_remove_backdrop()
+	_enter_room(Run.current)
+
+
+func _enter_room(info: Dictionary) -> void:
+	if arena != null and is_instance_valid(arena):
+		arena.queue_free()
+	Run.current = info
+	arena = Arena.new()
+	arena.process_mode = Node.PROCESS_MODE_PAUSABLE
+	add_child(arena)
+	hud.arena = arena
+	hud.visible = true
+	arena.setup(self, info)
+
+
+func go_to_room(info: Dictionary) -> void:
+	call_deferred("_enter_room", info)
+
+
+func open_editor() -> void:
+	if editor != null:
+		return
+	get_tree().paused = true
+	editor = CellEditor.new()
+	editor.theme = ui_theme
+	ui_layer.add_child(editor)
+	editor.setup(self, _on_editor_closed)
+
+
+func _on_editor_closed() -> void:
+	if editor != null:
+		editor.queue_free()
+	editor = null
+	get_tree().paused = false
+	if arena != null:
+		arena.on_design_changed()
+
+
+func _show_pause() -> void:
+	get_tree().paused = true
+	var root := _root()
+	pause_box = root
+	var bgc := ColorRect.new()
+	bgc.color = Color(0, 0, 0, 0.5)
+	bgc.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	root.add_child(bgc)
+	var vb := _center_panel(root, 420.0)
+	_label(vb, "Pause", 40, Color(0.45, 1.0, 0.9))
+	_btn(vb, "Weiter", _hide_pause)
+	_btn(vb, "Lauf aufgeben", func():
+		_hide_pause()
+		on_player_died())
+
+
+func _hide_pause() -> void:
+	if pause_box != null:
+		pause_box.queue_free()
+	pause_box = null
+	get_tree().paused = false
+
+
+func on_player_died() -> void:
+	if not Run.active:
+		return
+	var design: CellDesign = Run.design
+	var dna: int = Run.dna
+	Run.end_run(false)
+	_show_end(false, design, dna)
+
+
+func on_victory() -> void:
+	var design: CellDesign = Run.design
+	var dna: int = Run.dna
+	Run.end_run(true)
+	_show_end(true, design, dna)
+
+
+func _show_end(victory: bool, design: CellDesign, dna: int) -> void:
+	_end_arena()
+	_clear_ui()
+	_show_backdrop("kern" if victory else "blut")
+	var root := _root()
+	var vb := _center_panel(root, 620.0)
+	_label(vb, "AUFSTIEG!" if victory else "Deine Zelle ist zerfallen", 44, Color(1.0, 0.85, 0.4) if victory else Color(1.0, 0.5, 0.5))
+	var pv := CellPreview.new()
+	pv.custom_minimum_size = Vector2(300, 240)
+	pv.design = design
+	vb.add_child(pv)
+	_label(vb, design.cell_name, 24, design.color)
+	_label(vb, "Räume: %d   ·   Kills: %d   ·   Teile: %d" % [Run.rooms_cleared, Run.kills, design.count_parts()], 18)
+	_label(vb, "+%d DNA ins Genlabor übertragen (gesamt: %d)" % [dna, Meta.dna()], 18, Color(0.55, 0.8, 1.0))
+	if victory:
+		_label(vb, "Deine Zelle ist jetzt ein Champion und wird künftigen Zellen als Boss begegnen.", 16, Color(1.0, 0.85, 0.5))
+	else:
+		_label(vb, "Deine Zelle wurde ins Ahnenarchiv aufgenommen. Sie wird dir als Gegner wieder begegnen …", 16, Color(0.8, 0.65, 1.0))
+	_btn(vb, "Neuer Lauf", show_start_select, 52.0)
+	_btn(vb, "Genlabor", show_genlab)
+	_btn(vb, "Hauptmenü", show_main_menu)
