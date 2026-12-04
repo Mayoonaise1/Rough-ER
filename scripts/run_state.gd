@@ -19,6 +19,13 @@ var attr := {"atk": 0, "met": 0, "mem": 0}
 var bonus_stats := {}
 # Labor: Biosicherheitsstufe, Selektionsdruck
 var bsl := 1
+# Stammbaum
+var ancestor_id := 0
+var weakness := ""
+var inherited := ""
+var lineage_id := 0
+var capsule_dna := 0  # beim Tod in der Sporenkapsel abgelegt
+var capsule_found := 0  # in diesem Lauf geborgen
 var dmg_log := {"contact": 0.0, "proj": 0.0, "poison": 0.0, "area": 0.0}
 var pressure := {}
 var kills := 0
@@ -44,7 +51,28 @@ static func build_start_design(arch_id: String, rarity: int, p_rng: RandomNumber
 	return d
 
 
-func new_run(arch_id: String, p_bsl: int = 1) -> void:
+const WEAKNESSES := {
+	"hp": {"name": "Dünne Membran", "desc": "−15 Leben", "stats": {"hp": -15.0}},
+	"speed": {"name": "Träge Erbanlage", "desc": "−10 % Tempo", "stats": {"speed_pct": -10.0}},
+	"frag": {"name": "Brüchiges Gerüst", "desc": "Teile nehmen 50 % mehr Schaden", "stats": {"frag_pct": 50.0}},
+}
+
+
+## Bestes Erbstück eines Vorfahren: höchste Seltenheit, passend zum Archetyp.
+static func best_heirloom(design_dict: Dictionary, arch_id: String) -> Dictionary:
+	var best := {}
+	for p in design_dict.get("parts", []):
+		var id := str(p.get("id", ""))
+		if id == "nucleus" or not PartDB.PARTS.has(id) or bool(p.get("copy", false)):
+			continue
+		if not PartDB.part_fits_arch(id, arch_id):
+			continue
+		if best.is_empty() or int(p.get("rarity", 0)) > int(best.get("rarity", 0)):
+			best = p
+	return best
+
+
+func new_run(arch_id: String, p_bsl: int = 1, ancestor = null) -> void:
 	rng.randomize()
 	bsl = clampi(p_bsl, 1, Meta.bsl_max())
 	dmg_log = {"contact": 0.0, "proj": 0.0, "poison": 0.0, "area": 0.0}
@@ -70,6 +98,28 @@ func new_run(arch_id: String, p_bsl: int = 1) -> void:
 	design.bonus = bonus_stats
 	kills = 0
 	rooms_cleared = 0
+	ancestor_id = 0
+	weakness = ""
+	inherited = ""
+	lineage_id = 0
+	capsule_dna = 0
+	capsule_found = 0
+	if ancestor is Dictionary:
+		ancestor_id = int(ancestor.get("id", 0))
+		var gen := int(ancestor.get("gen", 1)) + 1
+		design.cell_name = "%s %s" % [str(ancestor.get("name", "Zelle")).split(" ")[0], _roman(gen)]
+		design.color = Color.html(str(ancestor.get("color", design.color.to_html(false))))
+		var h := best_heirloom(ancestor.get("design", {}), arch_id)
+		if not h.is_empty():
+			var inst := PartDB.make_inst(str(h["id"]), maxi(0, int(h.get("rarity", 0)) - 1))
+			inst["mods"] = (h.get("mods", []) as Array).duplicate(true)
+			inventory.append(inst)
+			inherited = str(PartDB.PARTS[str(h["id"])]["name"])
+		var keys := WEAKNESSES.keys()
+		weakness = keys[rng.randi() % keys.size()]
+		for k in WEAKNESSES[weakness]["stats"]:
+			bonus_stats[k] = float(bonus_stats.get(k, 0.0)) + float(WEAKNESSES[weakness]["stats"][k])
+		design.mark_dirty()
 	hp = -1.0
 	active = true
 	current = {"type": "combat", "biome": "ursuppe", "segment": 0, "room_index": 0}
@@ -376,7 +426,19 @@ func end_run(victory: bool) -> void:
 		return
 	active = false
 	dna = int(round(dna * bsl_dna_mult()))
+	if not victory:
+		# Sporenkapsel: ein Teil der DNA bleibt in der Probe zurück und kann im nächsten Lauf geborgen werden.
+		capsule_dna = int(dna * 0.4) + int(biomass / 10)
+		dna -= int(dna * 0.4)
+		if capsule_dna > 0:
+			Meta.data["capsule"] = {"dna": capsule_dna, "segment": int(current.get("segment", 0)),
+				"room": int(current.get("room_index", 0)), "name": design.cell_name, "color": design.color.to_html(false)}
 	Meta.add_dna(dna)
+	var parent = Meta.lineage_get(ancestor_id) if ancestor_id > 0 else null
+	lineage_id = Meta.add_lineage({"name": design.cell_name, "arch": arch, "parent": ancestor_id,
+		"gen": (int(parent.get("gen", 1)) + 1) if parent != null else 1,
+		"rooms": rooms_cleared, "won": victory, "bsl": bsl, "kills": kills, "color": design.color.to_html(false),
+		"weak": weakness, "design": design.to_dict()})
 	Meta.data["runs"] = int(Meta.data["runs"]) + 1
 	Meta.data["best_rooms"] = maxi(int(Meta.data["best_rooms"]), rooms_cleared)
 	if victory:
@@ -384,3 +446,13 @@ func end_run(victory: bool) -> void:
 	else:
 		Meta.record_death(design.to_dict(), difficulty(current))
 	Meta.save_data()
+
+
+static func _roman(n: int) -> String:
+	var vals := [[10, "X"], [9, "IX"], [5, "V"], [4, "IV"], [1, "I"]]
+	var out := ""
+	for v in vals:
+		while n >= int(v[0]):
+			out += str(v[1])
+			n -= int(v[0])
+	return out

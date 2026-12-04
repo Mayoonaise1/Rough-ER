@@ -20,7 +20,7 @@ const STAT_NAMES := {
 	"pierce_bonus": "Durchschlag", "speed_pct": "% Tempo", "poison_pct": "% Giftschaden",
 	"resist_gain": "% Resistenz-Aufbau", "engulf_pct": "% Verschlingen-Schwelle", "digest_heal": "% Verdauungsheilung",
 	"host_cap": "max. Wirte", "host_pct": "% Wirt-Stärke", "infect_amp": "% Schaden gegen Infizierte",
-	"cheat_death": "Todesrettung pro Raum",
+	"cheat_death": "Todesrettung pro Raum", "lysis_pct": "% Lyseschaden", "lysis_clones": "Lyse-Klone", "frag_pct": "% Teilschaden",
 }
 
 const MOD_POOL := [
@@ -175,6 +175,19 @@ var PARTS := {
 	"rtase": {"arch": ["virus"], "name": "Reverse Transkriptase", "desc": "Mehr und stärkere Wirte, mehr Schaden gegen Infizierte.",
 		"cat": "utility", "col": Color(1.0, 0.6, 1.0), "shape": "rtase", "unlock": 45,
 		"stats": {"host_cap": 1.0, "host_pct": 20.0, "infect_amp": 8.0}, "mass": 0.3},
+
+	"phage_tail": {"arch": ["phage"], "name": "Schwanzrohr", "desc": "Injektionsnadel: Rammtreffer injizieren Erbgut (Lyse).",
+		"cat": "weapon", "col": Color(0.75, 0.85, 1.0), "shape": "lance", "unlock": 0,
+		"weapon": {"type": "spike", "dmg": 12.0, "inject": true}, "mass": 0.5},
+	"tail_fiber": {"arch": ["phage"], "name": "Schwanzfasern", "desc": "Dünne Beinchen: Schub und Wendigkeit.",
+		"cat": "move", "col": Color(0.7, 0.8, 1.0), "shape": "cilia", "unlock": 0, "thrust": 110.0,
+		"stats": {"turn": 0.8}, "mass": 0.3},
+	"baseplate": {"arch": ["phage"], "name": "Basalplatte", "desc": "Verankerung: längere Lyse-Kette, Lyse schadet stärker.",
+		"cat": "utility", "col": Color(0.6, 0.75, 1.0), "shape": "capsomer", "unlock": 40,
+		"stats": {"lysis_pct": 35.0, "armor": 1.0}, "mass": 0.4},
+	"lysozyme": {"arch": ["phage"], "name": "Endolysin", "desc": "Zersetzt Zellwände: Lyse erzeugt einen Klon mehr.",
+		"cat": "utility", "col": Color(0.95, 0.7, 1.0), "shape": "lyso", "unlock": 55,
+		"stats": {"lysis_clones": 1.0, "dmg_pct": 8.0}, "mass": 0.3},
 
 	# ---------- Fusionsteile (nur durch Evolutionsrezepte) ----------
 	"venom_spike": {"name": "Giftstachel", "desc": "Rammstachel, der zusätzlich vergiftet.",
@@ -353,8 +366,14 @@ var ARCHETYPES := {
 		"color": Color(0.75, 0.45, 1.0), "wobble": 0.0, "style": "capsid", "rule": "radial", "max_r": 3, "cap": 4, "hp": 15.0,
 		"base_stats": {"omni": 45.0, "infect_amp": 15.0},
 		"parts": [["virion", 1, 0, 0]]},
-	"phage": {"name": "Phage", "role": "Assassine · Burst", "start": false, "playable": false,
-		"hint": "Besiege einen Boss mit der Bakterie.", "color": Color(0.85, 0.9, 1.0), "style": "capsid"},
+	"phage": {"name": "Phage", "role": "Assassine · Burst", "start": false, "playable": true,
+		"hint": "Besiege einen Boss mit der Bakterie.",
+		"desc": "Bakteriophage: Kopfkapsid auf einem Schwanzrohr. Rammt, injiziert, lysiert.",
+		"mech": "Injektion: Rammtreffer injizieren dein Erbgut. Nach 1,4 s platzt das Opfer (Lyse): hoher Schaden und zwei Phagen-Klone, die für dich kämpfen. Bosse nehmen weniger Lyseschaden.",
+		"edit": "Kopf-Schwanz-Bauweise: klassisches Raster, Spiegelsymmetrie, wenige Plätze.",
+		"color": Color(0.8, 0.88, 1.0), "wobble": 0.0, "style": "capsid", "rule": "grid", "max_r": 4, "cap": 5, "hp": 30.0,
+		"base_stats": {"omni": 20.0, "crit": 8.0},
+		"parts": [["phage_tail", 1, 0, 0], ["tail_fiber", -1, 0, 3], ["tail_fiber", 0, -1, -1]]},
 	"pilz": {"name": "Pilz", "role": "Zonenkontrolle · Fallen", "start": false, "playable": false,
 		"hint": "Erreiche das zweite Nährmedium mit der Amöbe.", "color": Color(0.9, 0.8, 0.5), "style": "blob"},
 	"nanobot": {"name": "Nanobot", "role": "Technik · Präzision", "start": false, "playable": false,

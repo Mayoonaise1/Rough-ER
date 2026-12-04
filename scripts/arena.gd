@@ -437,6 +437,9 @@ func _on_cleared() -> void:
 	if info.has("reward"):
 		for k in n_rew:
 			_grant_reward(str(info["reward"]))
+	_maybe_capsule()
+	if Run.arch == "amoebe" and int(info.get("segment", 0)) >= 1:
+		discover("pilz")
 	if info.get("secret", false):
 		_spawn_part_pickup(PartDB.roll_part(rng, diff + 2.0, Meta.luck(), 2), Vector2(0, 120))
 	curse = "" if curse == "spores" else curse
@@ -444,6 +447,27 @@ func _on_cleared() -> void:
 	stain_t = 0.0
 	temp_speed = 1.0
 	event_label = ""
+
+
+## Sporenkapsel eines gefallenen Vorgängers in genau dieser Probe.
+func _maybe_capsule() -> void:
+	var cap = Meta.data.get("capsule", null)
+	if not (cap is Dictionary) or info["type"] in ["hub", "boss"]:
+		return
+	if int(cap["segment"]) != int(info["segment"]) or int(cap["room"]) != int(info["room_index"]):
+		return
+	var it := _add_interactable("capsule", Vector2(0, 170), "Sporenkapsel", "von " + str(cap.get("name", "?")),
+		{"dna": int(cap["dna"])}, Color.html(str(cap.get("color", "88ccff"))).lerp(Color(0.6, 0.85, 1.0), 0.5))
+	it.radius = 48.0
+	main.hud.toast("Eine Sporenkapsel deines Vorgängers liegt in dieser Probe!", Color(0.6, 0.85, 1.0))
+
+
+func discover(arch_id: String) -> void:
+	var nm := Meta.discover_arch(arch_id)
+	if nm != "":
+		main.hud.toast("Neuer Archetyp entdeckt: " + nm + "!", Color(1.0, 0.9, 0.5))
+		Sfx.play("level")
+		print("[Entdeckt] ", nm)
 
 
 func _grant_reward(kind: String) -> void:
@@ -516,6 +540,17 @@ func _interact(it: Interactable) -> void:
 		"chest":
 			for i in 2:
 				_spawn_part_pickup(PartDB.roll_part(rng, diff + 1.0, Meta.luck(), 1), it.position)
+			discover("nanobot")
+			_remove_interactable(it)
+		"capsule":
+			var v := int(it.data.get("dna", 0))
+			Run.dna += v
+			Run.capsule_found += v
+			Meta.data.erase("capsule")
+			Meta.save_data()
+			Sfx.play("level")
+			fx.ring(it.position, 140.0, Color(0.6, 1.2, 2.0), 0.7)
+			main.hud.toast("Sporenkapsel geborgen: +%d DNA" % v, Color(0.6, 0.85, 1.0))
 			_remove_interactable(it)
 		"mutagen":
 			main.hud.toast(Run.mutate_random(), Color(0.9, 0.5, 1.0))
@@ -870,6 +905,8 @@ func on_cell_died(c: Cell, killer) -> void:
 	if killer != null and is_instance_valid(killer) and killer is Cell and killer.team == 0:
 		hitstop(0.3 if c.is_boss else 0.035)
 	if c == player:
+		if killer != null and is_instance_valid(killer) and killer is Cell and killer.is_ghost:
+			discover("parasit")
 		ended = true
 		Run.hp = 0.0
 		add_shake(15.0)
@@ -896,6 +933,8 @@ func on_cell_died(c: Cell, killer) -> void:
 		if rng.randf() * 100.0 < float(k.stats["minion_kill"]):
 			call_deferred("spawn_minion", k, c.global_position)
 	if c == boss:
+		if Run.arch == "bakterie":
+			discover("phage")
 		_boss_drops(c)
 		boss = null
 

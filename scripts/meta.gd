@@ -32,7 +32,7 @@ func _ready() -> void:
 func default_data() -> Dictionary:
 	return {"dna": 0, "unlocked": [], "upgrades": [], "graveyard": [], "champions": [],
 		"runs": 0, "wins": 0, "best_rooms": 0, "found_boss_parts": [], "archetypes": [],
-		"bsl_max": 1, "notes": []}
+		"bsl_max": 1, "notes": [], "lineage": [], "next_id": 1}
 
 
 func load_data() -> void:
@@ -121,6 +121,78 @@ func record_death(design: Dictionary, depth: float) -> void:
 	g.append({"design": design, "depth": depth})
 	while g.size() > 40:
 		g.pop_front()
+
+
+# ------------------------------------------------------------------ Stammbaum
+
+func add_lineage(rec: Dictionary) -> int:
+	var id := int(data.get("next_id", 1))
+	data["next_id"] = id + 1
+	rec["id"] = id
+	var l: Array = data.get("lineage", [])
+	data["lineage"] = l
+	l.append(rec)
+	while l.size() > 60:
+		l.pop_front()
+	return id
+
+
+func lineage_get(id: int):
+	for r in data.get("lineage", []):
+		if int(r["id"]) == id:
+			return r
+	return null
+
+
+## Archetypen entdecken: gibt den Namen zurück, wenn neu.
+func discover_arch(id: String) -> String:
+	var a: Array = data.get("archetypes", [])
+	data["archetypes"] = a
+	if a.has(id) or bool(PartDB.ARCHETYPES[id].get("start", false)):
+		return ""
+	a.append(id)
+	save_data()
+	return str(PartDB.ARCHETYPES[id]["name"])
+
+
+# ------------------------------------------------------------------ Zellcodes
+
+const CODE_PREFIX := "RER1:"
+
+
+func encode_design(d: Dictionary) -> String:
+	var raw := JSON.stringify(d).to_utf8_buffer()
+	return CODE_PREFIX + Marshalls.raw_to_base64(raw.compress(FileAccess.COMPRESSION_DEFLATE))
+
+
+func decode_design(code: String):
+	code = code.strip_edges()
+	if not code.begins_with(CODE_PREFIX):
+		return null
+	var body := code.substr(CODE_PREFIX.length())
+	if body.length() % 4 != 0 or body.length() < 8:
+		return null
+	var b := Marshalls.base64_to_raw(body)
+	if b.is_empty():
+		return null
+	var raw := b.decompress_dynamic(200000, FileAccess.COMPRESSION_DEFLATE)
+	if raw.is_empty():
+		return null
+	var parsed = JSON.parse_string(raw.get_string_from_utf8())
+	if not (parsed is Dictionary) or not parsed.has("parts") or not (parsed["parts"] is Array):
+		return null
+	if (parsed["parts"] as Array).size() > 60:
+		return null
+	return parsed
+
+
+func import_champion(d: Dictionary) -> void:
+	d["name"] = str(d.get("name", "Import")).left(40)
+	var c: Array = data["champions"]
+	c.append({"design": d, "imported": true})
+	while c.size() > 20:
+		c.pop_front()
+	save_data()
 
 
 func bsl_max() -> int:

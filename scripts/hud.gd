@@ -63,6 +63,9 @@ func _draw_arch_info(p, y: float) -> void:
 	for prt in Run.design.parts:
 		if bool(prt.get("broken", false)):
 			nb += 1
+	if Run.weakness != "":
+		_text(Vector2(24, y), "Erbschwäche: " + str(Run.WEAKNESSES[Run.weakness]["name"]), 14, Color(1.0, 0.55, 0.5))
+		y += 18.0
 	if nb > 0:
 		_text(Vector2(24, y), "Abgerissene Teile: %d – am Evo-Knoten nachwachsen lassen" % nb, 15, Color(1.0, 0.55, 0.45))
 		y += 20.0
@@ -93,6 +96,12 @@ func _draw_arch_info(p, y: float) -> void:
 				if c.is_host:
 					hosts += 1
 			_text(Vector2(24, y), "Wirte: %d / %d" % [hosts, 3 + int(float(p.stats["host_cap"]))], 15, Color(0.85, 0.6, 1.0))
+		"phage":
+			var inj := 0
+			for c in arena.cells:
+				if c.inject_t > 0.0:
+					inj += 1
+			_text(Vector2(24, y), "Injiziert: %d  ·  Lyse +%d%%  ·  %d Klone" % [inj, int(p.stats["lysis_pct"]), 2 + int(p.stats["lysis_clones"])], 15, Color(0.75, 0.85, 1.0))
 
 
 func _draw() -> void:
@@ -166,5 +175,6 @@ func _draw() -> void:
 		var it: Dictionary = toasts[i]
 		var c: Color = it["c"]
 		c.a = clampf(float(it["life"]), 0.0, 1.0)
-		_text(Vector2(vs.x - 24 - 420, 100 + i * 26), it["text"], 17, c)
+		var tw: float = ThemeDB.fallback_font.get_string_size(str(it["text"]), HORIZONTAL_ALIGNMENT_LEFT, -1, 17).x
+		_text(Vector2(vs.x - 24 - maxf(420.0, tw), 100 + i * 26), it["text"], 17, c)
 	_text(Vector2(24, vs.y - 20), "WASD bewegen · Maus zielen/drehen · LMT Primärwaffen · RMT Puls · Leertaste Sprint (kurz unverwundbar) · E interagieren · Tab nächste Probe · Esc Pause", 13, Color(0.6, 0.7, 0.8, 0.8))

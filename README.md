@@ -54,8 +54,9 @@ Engine: **Godot 4.3+** (GDScript), Ziel: **Windows-Anwendung (.exe)**.
   | **Bakterie** | Fernkampf, Gift, Anpassung | Gentransfer: Plasmide geben angebauten Teilen neue Mutationen. Resistenz: wiederholter Schaden einer Sorte wird pro Raum schwächer. | Stäbchenform, Raster mit Spiegelsymmetrie |
   | **Amöbe** | Nahkampf, Tank, Wachstum | Phagozytose: geschwächte oder kleine Gegner werden bei Berührung verschlungen, heilen, lassen dich dauerhaft wachsen und geben dir 12 s ihre Waffe. | Formlos: Organellen schweben frei |
   | **Virus** | Beschwörer | Infektion: infizierte Gegner nehmen mehr Schaden und kämpfen nach dem Tod als Wirte für dich. | Kapsid: jedes Teil wird dreifach radialsymmetrisch kopiert |
+  | **Phage** | Assassine, Burst | Injektion: Rammtreffer mit dem Schwanzrohr injizieren Erbgut. Nach 1,4 s platzt das Opfer (Lyse): 30 + 35 % seines Lebens als Schaden (Bosse 8 %) und zwei Phagen-Klone, die für dich kämpfen. Basalplatte und Endolysin verstärken die Lyse. | Kopf-Schwanz-Bauweise, Raster mit Spiegelsymmetrie, nur 5 Plätze |
 
-  Phage, Pilz, Nanobot und Parasit sind als „unentdeckt“ angekündigt und folgen später.
+- **Archetypen entdecken:** Die Phage wird freigeschaltet, wenn du mit der Bakterie einen Boss besiegst. Pilz (zweites Nährmedium mit der Amöbe erreichen), Nanobot (Zyste in einer Schatzkammer öffnen) und Parasit (von einem eigenen Ahnen getötet werden) lassen sich schon entdecken. Sie erscheinen dann als „Entdeckt – noch in Entwicklung“ und folgen später.
 - **Faire Kämpfe:** Gegner holen vor jedem Angriff sichtbar aus (roter Rand, Warnfläche). Stacheln von Gegnern sind nur während eines angekündigten Sturmangriffs gefährlich. Nahkampftreffer lassen Gegner taumeln und unterbrechen ihr Ausholen. Sprint und erlittene Treffer geben kurze Unverwundbarkeit.
 - **Petrischale & Mikroskop:** Jeder Raum ist eine kleine Petrischale unter dem Okular. Nach dem Säubern zoomt die Kamera heraus, und am **Labortisch** stehen die nächsten Proben mit beschrifteten Etiketten bereit. Wenn du mit der Maus über eine Schale fährst, wird sie scharfgestellt. Ein Klick schiebt sie unters Objektiv.
 
@@ -67,8 +68,8 @@ Engine: **Godot 4.3+** (GDScript), Ziel: **Windows-Anwendung (.exe)**.
 - **Energie vom Kern & Zytoskelett:** Teile verlieren mit jedem Schritt Abstand zum Kern 10 % Kraft (höchstens 40 %). Das **Zytoskelett** belegt keinen Kapazitätsplatz und leitet verlustfrei. So lassen sich lange Arme und Stachelketten bauen. Teile ohne Verbindung zum Kern sind inaktiv.
 - **Treffer auf einzelne Teile:** Ein Treffer landet auf dem Teil, das in Einschlagrichtung außen sitzt. Panzerteile fangen 30 % ab, deshalb lohnt sich vordere Panzerung. Teile mit erschöpfter Haltbarkeit reißen ab. Beim Spieler wachsen sie am nächsten Evo-Knoten nach. Gegner verlieren Waffen und Geißeln und lassen abgerissene Teile manchmal fallen, Eliten und Bosse häufiger.
 - **Mitose-Stufen & Grundwerte:** Gesammelte Biomasse füllt den Wachstumsbalken unter der Energieleiste. Bei jeder Stufe teilt sich die Zelle, und du wählst 1 aus 3 Karten: **Angriff** (+8 % auf alle Waffen-Teile), **Stoffwechsel** (+8 % auf Fortbewegung und Organellen, +Regeneration), **Membran** (+8 % auf Schutz-Teile, +Leben), Zellvergrößerung, Knospung (neues Teil), Spontanmutation, Zellruhe oder eine Archetyp-Karte (Resistenzgene, große Nahrungsvakuole, Replikase). Biomasse bleibt dabei als Währung erhalten.
-- **Großer Itempool:** 40 Teile in 6 Kategorien:
-  - 27 normale Teile
+- **Großer Itempool:** 73 Teile in 6 Kategorien (ohne Zellkern):
+  - 45 normale Teile, viele davon archetypspezifisch (z. B. Schwanzrohr, Schwanzfasern, Basalplatte und Endolysin nur für die Phage)
   - 22 Evolutionsteile, die nur durch Fusion entstehen (davon je 4 nur für Amöbe und Virus, 4 nur für die Bakterie)
   - 6 Boss-Teile, die nur ihr jeweiliger Boss fallen lässt
 - **5 Raritätsstufen** (Gewöhnlich → Legendär) skalieren die Werte. Dazu kommen zufällige **Mutationen** (Affixe) wie +Schaden, Lebensraub, Explosion bei Kill oder Zusatz-Projektile.
@@ -88,6 +89,9 @@ Engine: **Godot 4.3+** (GDScript), Ziel: **Windows-Anwendung (.exe)**.
 - **Ahnen-System (Kryo-Archiv):**
   - Zellen aus **gescheiterten Läufen** werden gespeichert und tauchen später als Gegner auf („Ahne: …“). Sie lassen eigene Teile fallen.
   - **Siegreiche Zellen werden Champions** und können als Bosse zurückkehren.
+- **Stammbaum:** Jeder Lauf wird als Zweig eingetragen, mit Generation, Räumen, Kills, BSL und Sieg (★). Klick auf einen Zweig zeigt die Zelle. Mit **„Als Nachfahre starten“** (auch direkt auf dem Endbildschirm) beginnst du einen Lauf als nächste Generation (z. B. „Phage II“). Du erbst das beste Teil des Vorfahren eine Raritätsstufe schwächer, bekommst aber eine zufällige **Erbschwäche**: Dünne Membran (−15 Leben), Träge Erbanlage (−10 % Tempo) oder Brüchiges Gerüst (Teile nehmen 50 % mehr Schaden). Der Stammbaum zeigt auch alle Archetypen und ihre Entdeckungsbedingungen.
+- **Zellcodes:** Jede Zelle aus Stammbaum oder Kryo-Archiv lässt sich als kurzer Text (`RER1:…`) in die Zwischenablage kopieren. Im Kryo-Archiv fügst du einen Code ein und importierst die Zelle. Sie wird als Champion eingefroren und kann dir als Boss begegnen. So lassen sich Zellen mit anderen teilen.
+- **Sporenkapsel:** Beim Tod bleiben 40 % der Lauf-DNA plus ein Zehntel der Biomasse als Sporenkapsel in genau der Probe liegen, in der du gestorben bist. Erreichst du im nächsten Lauf dieselbe Probe (gleiches Nährmedium, gleiche Raumnummer), erscheint die Kapsel nach dem Säubern und kann geborgen werden. Ein neuer Tod ersetzt die alte Kapsel.
 - **Metaprogression (Laborjournal):** DNA bleibt nach dem Tod erhalten. Damit schaltest du dauerhaft frei:
   - Teile für den Genpool
   - Kapazität (+5)
@@ -116,7 +120,7 @@ Engine: **Godot 4.3+** (GDScript), Ziel: **Windows-Anwendung (.exe)**.
 ## Projektstruktur
 
 ```
-project.godot          Projekt (Autoloads: PartDB, Meta, Run)
+project.godot          Projekt (Autoloads: PartDB, Meta, Run, Sfx)
 main.tscn              Einstiegsszene
 scripts/
   part_db.gd           Alle Teile, Raritäten, Mutationen, Rezepte, Biome, Gegner-/Boss-Generator
@@ -129,7 +133,8 @@ scripts/
   meta.gd              Metaprogression & Speicherstand (user://rough_er_meta.json)
   (Archetypen stehen in part_db.gd unter ARCHETYPES)
   run_state.gd         Zustand des aktuellen Laufs, Wegwahl
-  main.gd              Menüs, Laborjournal, Kryo-Archiv, Pause, Ablauf
+  main.gd              Menüs, Laborjournal, Kryo-Archiv, Stammbaum, Pause, Ablauf
+  lineage_tree.gd      Zeichnet den Stammbaum
   hud.gd, fx_layer.gd, parallax_field.gd, projectile.gd, pickup.gd, interactable.gd, cell_preview.gd
 ```
 
@@ -164,7 +169,6 @@ Spore-Kreativität trifft Dead-Cells-Tempo. Jeder Lauf beginnt mit einer simplen
 - Fluch- und Segen-Räume, Händler-Events, Geheimräume
 - Sound und Musik, Controller-Unterstützung, Einstellungsmenü
 - Schwierigkeitsgrade wie die „Boss Cells“ in Dead Cells
-- Ahnen-Teilen zwischen Spielern (Import/Export von Zellen)
 
 ## Automatischer Testlauf
 
@@ -173,5 +177,7 @@ Spore-Kreativität trifft Dead-Cells-Tempo. Jeder Lauf beginnt mit einer simplen
 ```
 godot --path . res://tests/autoplay.tscn -- <ausgabeordner>
 ```
+
+Mit `-- <ausgabeordner> e6` läuft nur der kurze Abschnitt zu Phage, Stammbaum, Nachfahren, Sporenkapsel und Zellcodes.
 
 Der Testordner ist vom Windows-Export ausgeschlossen.

@@ -86,6 +86,9 @@ var part_hp := {}
 var pad_aim := 0.0
 var regen_pct := 0.0
 var last_hit_pos = null
+# Phage: injiziertes Erbgut
+var inject_t := 0.0
+var inject_src = null
 
 
 func setup(d: CellDesign, p_team: int, p_arena, opts: Dictionary = {}) -> void:
@@ -377,6 +380,10 @@ func _spike(w: Dictionary, idx: int) -> void:
 			var dmg: float = float(w["dmg"]) * (0.6 + spd / 220.0)
 			var wd: Vector2 = (w["dir"] as Vector2).rotated(rotation)
 			deal(h, dmg, {"contact": true, "poison": float(w.get("poison", 0.0)), "knock": wd * (150.0 + spd * 0.5), "at": tip})
+			if bool(w.get("inject", false)) and team == 0 and not h.dead and h.inject_t <= 0.0:
+				h.inject_t = 1.4
+				h.inject_src = self
+				arena.fx.text(h.global_position + Vector2(0, -h.radius - 8), "Injiziert", Color(0.8, 0.9, 1.6), 14)
 			_anim(idx)
 
 
@@ -591,7 +598,7 @@ func _part_hit(d: float, src) -> float:
 	if def["cat"] == "defense":
 		out = d * 0.7
 	var ph: float = float(part_hp.get(best, PartDB.part_max_hp(inst) * (1.6 if is_boss else (2.0 if is_player else 1.0))))
-	ph -= d * (0.35 if is_player else 0.9)
+	ph -= d * (0.35 if is_player else 0.9) * (1.0 + float(stats["frag_pct"]) / 100.0)
 	part_hp[best] = ph
 	if ph <= 0.0:
 		_break_part(best)
@@ -659,6 +666,12 @@ func _statuses(delta: float) -> void:
 		# Angeschlagene Teile wachsen langsam nach
 		for k in part_hp.keys():
 			part_hp[k] = float(part_hp[k]) + 4.0 * delta
+	if inject_t > 0.0:
+		inject_t -= delta
+		if inject_t <= 0.0:
+			_lysis()
+			if dead:
+				return
 	dash_cd = maxf(0.0, dash_cd - delta)
 	lunge_t = maxf(0.0, lunge_t - delta)
 	stagger_t = maxf(0.0, stagger_t - delta)
@@ -685,6 +698,25 @@ func _statuses(delta: float) -> void:
 			die(last_hit_by)
 	else:
 		poison_dps = 0.0
+
+
+## Phage: Die Wirtszelle platzt und setzt Phagen-Klone frei.
+func _lysis() -> void:
+	var src = inject_src
+	inject_src = null
+	if src == null or not is_instance_valid(src) or src.dead:
+		return
+	var pct: float = 1.0 + float(src.stats["lysis_pct"]) / 100.0
+	var dmg: float = (30.0 + max_hp * (0.08 if is_boss else 0.35)) * pct
+	Sfx.play("boom", -4.0)
+	arena.fx.burst(global_position, Color(0.8, 0.9, 1.6), radius * 1.6)
+	arena.fx.ring(global_position, radius * 2.0, Color(1.2, 1.4, 2.2), 0.4)
+	arena.hitstop(0.05)
+	var pos := global_position
+	src.deal(self, dmg, {"kind": "area", "at": pos})
+	var n: int = 2 + int(float(src.stats["lysis_clones"]))
+	for i in n:
+		arena.spawn_minion(src, pos)
 
 
 func die(killer) -> void:
@@ -1021,6 +1053,11 @@ func _draw() -> void:
 		draw_arc(Vector2.ZERO, radius * ls * (2.0 - k), 0.0, TAU, 32, PartDraw.with_a(PartDraw.glow(design.color, 1.6), 0.3 + k * 0.6), 2.0, true)
 		draw_circle(Vector2.ZERO, radius * ls * k * 0.5, PartDraw.with_a(design.color, 0.4))
 		return
+	if inject_t > 0.0:
+		var ik: float = 1.0 - inject_t / 1.4
+		draw_arc(Vector2.ZERO, radius * ls * (1.25 - ik * 0.2), 0.0, TAU, 36, Color(0.9, 1.1, 2.2, 0.35 + ik * 0.55), 2.0 + ik * 3.0, true)
+		for i in 6:
+			draw_circle(Vector2.from_angle(t * 4.0 + i * TAU / 6.0) * radius * ls * 0.6 * (1.0 - ik * 0.5), 2.5, Color(0.9, 1.2, 2.2))
 	for w in stats["weapons"]:
 		if w["type"] == "aura":
 			var ac: Color = PartDB.PARTS[w["id"]]["col"]

@@ -6,12 +6,15 @@ extends Node
 var main: Node
 var out_dir := "user://autotest"
 var shot_n := 0
+var only := ""  # optional: nur einen Abschnitt testen (z. B. "e6")
 
 
 func _ready() -> void:
 	var args := OS.get_cmdline_user_args()
 	if args.size() > 0:
 		out_dir = args[0]
+	if args.size() > 1:
+		only = args[1]
 	DirAccess.make_dir_recursive_absolute(out_dir)
 	main = load("res://main.tscn").instantiate()
 	add_child(main)
@@ -50,12 +53,18 @@ func _log_state(tag: String) -> void:
 
 
 func _run() -> void:
+	Meta.discover_arch("phage")
+	if only == "e6":
+		await _etappe6()
+		print("AUTOTEST FERTIG")
+		get_tree().quit()
+		return
 	await wait(0.8)
 	await shot("hauptmenue")
 	main.show_start_select()
 	await wait(0.6)
 	await shot("archetypen")
-	for aid in ["bakterie", "amoebe", "virus"]:
+	for aid in ["bakterie", "amoebe", "virus", "phage"]:
 		print("=== Archetyp: ", aid)
 		Run.autopilot = true
 		main.start_run(aid)
@@ -236,5 +245,111 @@ func _run() -> void:
 	Run.end_run(false)
 	main.show_main_menu()
 	await wait(0.3)
+	await _etappe6()
 	print("AUTOTEST FERTIG")
 	get_tree().quit()
+
+
+## Etappe 6: Phage, Stammbaum, Nachfahren, Sporenkapsel, Zellcodes
+func _etappe6() -> void:
+	print("=== Etappe 6")
+	main.show_start_select()
+	await wait(0.6)
+	await shot("start_mit_phage")
+	# Phage: Injektion und Lyse
+	Run.autopilot = true
+	main.start_run("phage")
+	await wait(1.0)
+	var a = main.arena
+	a.player.hp_mult = 10.0
+	a.player.refresh_stats()
+	a.player.hp = a.player.max_hp
+	var victim = null
+	for c in a.cells:
+		if c.team == 1:
+			victim = c
+			break
+	if victim != null:
+		victim.inject_t = 1.4
+		victim.inject_src = a.player
+		var hp0: float = victim.hp
+		await wait(0.7)
+		await shot("phage_injektion")
+		var tw := 0
+		while tw < 20 and is_instance_valid(victim) and not victim.dead and victim.inject_t > 0.0:
+			tw += 1
+			await wait(0.25)
+		await wait(0.3)
+		var allies := 0
+		for c in a.cells:
+			if c.team == 0 and not c.is_player:
+				allies += 1
+		print("Lyse: Opfer-Leben %d -> %s · Phagen-Klone %d" % [int(hp0), "tot" if not is_instance_valid(victim) or victim.dead else str(int(victim.hp)), allies])
+		await shot("phage_lyse")
+	# Tod mit Sporenkapsel
+	Run.dna = 50
+	Run.biomass = 40
+	Run.current = {"type": "combat", "biome": "ursuppe", "segment": 0, "room_index": 1}
+	Run.autopilot = false
+	a.player.die(null)
+	await wait(2.0)
+	print("Kapsel: %s · Lauf-DNA %d" % [Meta.data.get("capsule", {}), Run.dna])
+	await shot("ende_mit_kapsel")
+	var rec = Meta.lineage_get(Run.lineage_id)
+	print("Stammbaum-Eintrag: %s Gen %d" % [rec["name"], int(rec["gen"])])
+	# Als Nachfahre weiterspielen
+	main.start_descendant(rec)
+	await wait(1.0)
+	print("Nachfahre: %s · Erbstück %s · Schwäche %s · Inventar %d" % [Run.design.cell_name, Run.inherited, Run.weakness, Run.inventory.size()])
+	await shot("nachfahre_start")
+	# Kapselraum betreten
+	main._enter_room({"type": "combat", "biome": "ursuppe", "segment": 0, "room_index": 1, "mag": 40})
+	await wait(0.5)
+	a = main.arena
+	a.player.hp_mult = 10.0
+	a.player.refresh_stats()
+	a.player.hp = a.player.max_hp
+	for c in a.cells.duplicate():
+		if c.team == 1:
+			c.die(a.player)
+	a.waves_left = 0
+	var tw2 := 0
+	while tw2 < 30 and not a.cleared:
+		tw2 += 1
+		for c in a.cells.duplicate():
+			if c.team == 1:
+				c.die(a.player)
+		await wait(0.25)
+	await wait(0.5)
+	var cap = null
+	for it in a.interactables:
+		if it.kind == "capsule":
+			cap = it
+	print("Kapsel im Raum: %s" % (cap != null))
+	if cap != null:
+		a.player.position = cap.position
+		await wait(0.4)
+		await shot("kapsel_raum")
+		var d0 := Run.dna
+		a._interact(cap)
+		print("Kapsel geborgen: DNA %d -> %d · gespeichert %s" % [d0, Run.dna, Meta.data.has("capsule")])
+	Run.end_run(true)
+	main._show_end(true, Run.design, Run.dna)
+	await wait(0.8)
+	await shot("ende_nachfahre")
+	# Zellcode
+	var code := Meta.encode_design(Run.design.to_dict())
+	var back = Meta.decode_design(code)
+	print("Zellcode: %d Zeichen · zurück %s · Teile %d/%d · ungültig %s" % [code.length(), back != null,
+		(back["parts"] as Array).size() if back != null else -1, Run.design.parts.size(), Meta.decode_design("RER1:kaputt") == null])
+	if back != null:
+		back["name"] = "Testimport"
+		Meta.import_champion(back)
+	main.show_lineage()
+	await wait(0.8)
+	await shot("stammbaum")
+	main.show_archive()
+	await wait(0.8)
+	await shot("kryo_archiv")
+	main.show_main_menu()
+	await wait(0.3)

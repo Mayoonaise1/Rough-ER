@@ -306,7 +306,8 @@ func show_main_menu() -> void:
 	vb.add_child(HSeparator.new())
 	_btn(vb, "Neuer Lauf", show_start_select, 56.0)
 	_btn(vb, "Laborjournal  (Metaprogression)", show_genlab)
-	_btn(vb, "Kryo-Archiv  (Ahnen & Champions)", show_archive)
+	_btn(vb, "Stammbaum  (Abstammung & Archetypen)", show_lineage)
+	_btn(vb, "Kryo-Archiv  (Ahnen, Champions & Zellcodes)", show_archive)
 	_btn(vb, "Beenden", func(): get_tree().quit())
 
 
@@ -333,7 +334,7 @@ func show_start_select() -> void:
 		if playable:
 			_arch_card(hb, aid, a)
 		else:
-			_locked_card(locked_row, a)
+			_locked_card(locked_row, a, aid)
 	if locked_row.get_child_count() > 0:
 		_label(outer, "Noch unentdeckt", 20, Color(0.6, 0.65, 0.75))
 		outer.add_child(locked_row)
@@ -394,7 +395,8 @@ func _arch_card(parent: Control, aid: String, a: Dictionary) -> void:
 	_btn(vb, "Wählen", start_run.bind(aid))
 
 
-func _locked_card(parent: Control, a: Dictionary) -> void:
+func _locked_card(parent: Control, a: Dictionary, aid: String = "") -> void:
+	var found: bool = Meta.arch_unlocked(aid) if aid != "" else false
 	var panel := PanelContainer.new()
 	panel.custom_minimum_size = Vector2(260, 0)
 	panel.modulate = Color(0.75, 0.75, 0.8, 0.85)
@@ -407,12 +409,12 @@ func _locked_card(parent: Control, a: Dictionary) -> void:
 	d.arch = ""
 	d.look = str(a.get("style", "round"))
 	d.init_nucleus()
-	d.color = Color(0.25, 0.27, 0.32)
+	d.color = (a["color"] as Color) if found else Color(0.25, 0.27, 0.32)
 	d.wobble = 0.0 if d.look == "capsid" else 1.0
 	pv.design = d
 	vb.add_child(pv)
-	_label(vb, "??? · %s · %s" % [a["name"], a["role"]], 14, Color(0.7, 0.72, 0.8))
-	var hint := _label(vb, "In Entwicklung · " + str(a.get("hint", "")), 12, Color(0.55, 0.58, 0.66))
+	_label(vb, ("%s · %s" if found else "??? · %s · %s") % [a["name"], a["role"]], 14, (a["color"] as Color) if found else Color(0.7, 0.72, 0.8))
+	var hint := _label(vb, ("Entdeckt – noch in Entwicklung" if found else "Bedingung: " + str(a.get("hint", ""))), 12, Color(0.8, 0.75, 0.5) if found else Color(0.55, 0.58, 0.66))
 	hint.custom_minimum_size = Vector2(240, 0)
 
 
@@ -532,8 +534,8 @@ func show_archive() -> void:
 	grid.add_theme_constant_override("v_separation", 12)
 	sc.add_child(grid)
 	var entries: Array = []
-	for c in Meta.data["champions"]:
-		entries.append({"d": c["design"], "champ": true})
+	for c in (Meta.data["champions"] as Array).duplicate():
+		entries.push_front({"d": c["design"], "champ": true, "imp": bool(c.get("imported", false))})
 	var g: Array = Meta.data["graveyard"]
 	for i in range(g.size() - 1, -1, -1):
 		entries.append({"d": g[i]["design"], "champ": false})
@@ -546,7 +548,40 @@ func show_archive() -> void:
 		pv.custom_minimum_size = Vector2(200, 160)
 		pv.design = CellDesign.from_dict(e["d"])
 		vb.add_child(pv)
-		_label(vb, ("★ " if e["champ"] else "") + pv.design.cell_name, 15, Color(1.0, 0.85, 0.4) if e["champ"] else Color(0.8, 0.7, 1.0))
+		_label(vb, ("★ " if e["champ"] else "") + pv.design.cell_name + (" (Import)" if e.get("imp", false) else ""), 15, Color(1.0, 0.85, 0.4) if e["champ"] else Color(0.8, 0.7, 1.0))
+		var cb := Button.new()
+		cb.text = "Zellcode kopieren"
+		cb.add_theme_font_size_override("font_size", 13)
+		var dd: Dictionary = e["d"]
+		cb.pressed.connect(func():
+			DisplayServer.clipboard_set(Meta.encode_design(dd))
+			cb.text = "Kopiert!")
+		vb.add_child(cb)
+	# Zellcode-Import
+	var ib := HBoxContainer.new()
+	ib.add_theme_constant_override("separation", 10)
+	outer.add_child(ib)
+	var le := LineEdit.new()
+	le.placeholder_text = "Zellcode einfügen (RER1:…) – wird als Champion-Boss eingefroren"
+	le.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	ib.add_child(le)
+	var msg := _label(outer, "", 14, Color(0.7, 0.9, 0.8))
+	var do_import := func(code: String):
+		var d = Meta.decode_design(code)
+		if d == null:
+			msg.text = "Ungültiger Zellcode."
+			msg.add_theme_color_override("font_color", Color(1.0, 0.5, 0.45))
+			return
+		Meta.import_champion(d)
+		show_archive()
+	var paste := Button.new()
+	paste.text = "Aus Zwischenablage"
+	paste.pressed.connect(func(): le.text = DisplayServer.clipboard_get())
+	ib.add_child(paste)
+	var imp := Button.new()
+	imp.text = "Importieren"
+	imp.pressed.connect(func(): do_import.call(le.text))
+	ib.add_child(imp)
 	var back := _btn(outer, "Zurück", show_main_menu)
 	back.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
 	back.custom_minimum_size = Vector2(220, 44)
@@ -561,6 +596,96 @@ func start_run(sid: String) -> void:
 	_remove_backdrop()
 	fade.color.a = 1.0
 	_enter_room(Run.current)
+
+
+## Neuer Lauf als Nachfahre einer früheren Zelle: erbt ihr bestes Teil und eine Schwäche.
+func start_descendant(rec: Dictionary) -> void:
+	var aid := str(rec.get("arch", ""))
+	if not PartDB.ARCHETYPES.has(aid) or not bool(PartDB.ARCHETYPES[aid].get("playable", false)) or not Meta.arch_unlocked(aid):
+		return
+	Run.new_run(aid, chosen_bsl, rec)
+	Meta.add_note("start")
+	_clear_ui()
+	_remove_backdrop()
+	fade.color.a = 1.0
+	_enter_room(Run.current)
+	if hud != null:
+		if Run.inherited != "":
+			hud.toast("Erbstück: %s (im Inventar)" % Run.inherited, Color(1.0, 0.85, 0.4))
+		var w: Dictionary = Run.WEAKNESSES[Run.weakness]
+		hud.toast("Erbschwäche: %s (%s)" % [w["name"], w["desc"]], Color(1.0, 0.55, 0.5))
+
+
+func show_lineage() -> void:
+	_clear_ui()
+	var root := _root()
+	var cc := CenterContainer.new()
+	cc.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	root.add_child(cc)
+	var panel := PanelContainer.new()
+	panel.custom_minimum_size = Vector2(1480, 800)
+	cc.add_child(panel)
+	var outer := VBoxContainer.new()
+	outer.add_theme_constant_override("separation", 10)
+	panel.add_child(outer)
+	_label(outer, "STAMMBAUM", 40, Color(0.45, 1.0, 0.9))
+	_label(outer, "Jede Zelle ist ein Zweig. Starte als Nachfahre: Du erbst das beste Teil (eine Stufe schwächer) – und eine zufällige Erbschwäche.", 15, Color(0.7, 0.8, 0.9))
+	var hb := HBoxContainer.new()
+	hb.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	hb.add_theme_constant_override("separation", 16)
+	outer.add_child(hb)
+	var sc := ScrollContainer.new()
+	sc.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	hb.add_child(sc)
+	var tree := LineageTree.new()
+	tree.setup(Meta.data.get("lineage", []))
+	sc.add_child(tree)
+	var side := VBoxContainer.new()
+	side.custom_minimum_size = Vector2(430, 0)
+	side.add_theme_constant_override("separation", 8)
+	hb.add_child(side)
+	var info := VBoxContainer.new()
+	info.add_theme_constant_override("separation", 6)
+	side.add_child(info)
+	var arch_box := VBoxContainer.new()
+	side.add_child(arch_box)
+	_label(arch_box, "Archetypen", 22, Color(1.0, 0.85, 0.5))
+	for aid in PartDB.ARCH_ORDER:
+		var a: Dictionary = PartDB.ARCHETYPES[aid]
+		var ok := Meta.arch_unlocked(aid)
+		var st := "verfügbar" if ok and bool(a.get("playable", false)) else ("entdeckt · in Entwicklung" if ok else str(a.get("hint", "")))
+		var l := _label(arch_box, "%s %s – %s" % ["●" if ok else "○", a["name"], st], 14, (a["color"] as Color) if ok else Color(0.55, 0.6, 0.68), false)
+		l.custom_minimum_size = Vector2(420, 0)
+	tree.selected.connect(func(rec: Dictionary):
+		for ch in info.get_children():
+			ch.queue_free()
+		var pv := CellPreview.new()
+		pv.custom_minimum_size = Vector2(420, 180)
+		pv.design = CellDesign.from_dict(rec.get("design", {}))
+		info.add_child(pv)
+		_label(info, str(rec.get("name", "?")), 24, Color.html(str(rec.get("color", "55ddcc"))))
+		var a_name := str(PartDB.ARCHETYPES.get(str(rec.get("arch", "")), {}).get("name", "?"))
+		_label(info, "%s · Generation %d · BSL-%d" % [a_name, int(rec.get("gen", 1)), int(rec.get("bsl", 1))], 15, Color(0.75, 0.85, 0.95))
+		_label(info, "%s · %d Räume · %d Kills" % ["Aufgestiegen ★" if rec.get("won", false) else "Zerfallen", int(rec.get("rooms", 0)), int(rec.get("kills", 0))], 15, Color(1.0, 0.85, 0.4) if rec.get("won", false) else Color(0.85, 0.7, 0.75))
+		if str(rec.get("weak", "")) != "" and Run.WEAKNESSES.has(str(rec["weak"])):
+			_label(info, "Erbschwäche: " + str(Run.WEAKNESSES[str(rec["weak"])]["name"]), 14, Color(1.0, 0.55, 0.5))
+		var h := Run.best_heirloom(rec.get("design", {}), str(rec.get("arch", "")))
+		if not h.is_empty():
+			_label(info, "Erbstück: %s (%s)" % [PartDB.PARTS[str(h["id"])]["name"], PartDB.RARITY_NAMES[maxi(0, int(h.get("rarity", 0)) - 1)]], 14, Color(1.0, 0.85, 0.5))
+		var aid := str(rec.get("arch", ""))
+		if PartDB.ARCHETYPES.has(aid) and bool(PartDB.ARCHETYPES[aid].get("playable", false)) and Meta.arch_unlocked(aid):
+			_btn(info, "Als Nachfahre starten", start_descendant.bind(rec), 46.0)
+		var cbtn := _btn(info, "Zellcode kopieren", func(): pass, 38.0)
+		var code := Meta.encode_design(rec.get("design", {}))
+		cbtn.pressed.connect(func():
+			DisplayServer.clipboard_set(code)
+			cbtn.text = "Kopiert!"))
+	var recs: Array = Meta.data.get("lineage", [])
+	if not recs.is_empty():
+		tree.select(int(recs[recs.size() - 1]["id"]))
+	var back := _btn(outer, "Zurück", show_main_menu)
+	back.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+	back.custom_minimum_size = Vector2(220, 44)
 
 
 func _enter_room(info: Dictionary) -> void:
@@ -777,10 +902,18 @@ func _show_end(victory: bool, design: CellDesign, dna: int) -> void:
 	_label(vb, design.cell_name, 24, design.color)
 	_label(vb, "Räume: %d   ·   Kills: %d   ·   Teile: %d" % [Run.rooms_cleared, Run.kills, design.count_parts()], 18)
 	_label(vb, "+%d DNA ins Laborjournal übertragen (gesamt: %d)" % [dna, Meta.dna()], 18, Color(0.55, 0.8, 1.0))
+	if Run.capsule_found > 0:
+		_label(vb, "Davon %d DNA aus einer geborgenen Sporenkapsel" % Run.capsule_found, 15, Color(0.6, 0.85, 1.0))
+	if not victory and Run.capsule_dna > 0:
+		_label(vb, "Sporenkapsel mit %d DNA in Probe %d (Medium %d) zurückgelassen – im nächsten Lauf bergen!" % [Run.capsule_dna, int(Run.current.get("room_index", 0)) + 1, int(Run.current.get("segment", 0)) + 1], 15, Color(0.6, 0.85, 1.0))
 	if victory:
 		_label(vb, "Deine Zelle ist jetzt ein Champion und wird künftigen Zellen als Boss begegnen.", 16, Color(1.0, 0.85, 0.5))
 	else:
 		_label(vb, "Deine Zelle wurde im Kryo-Archiv eingefroren. Sie wird dir als Gegner wieder begegnen …", 16, Color(0.8, 0.65, 1.0))
+	var rec = Meta.lineage_get(Run.lineage_id)
+	if rec != null and bool(PartDB.ARCHETYPES[Run.arch].get("playable", false)):
+		_btn(vb, "Als Nachfahre weiterspielen", start_descendant.bind(rec), 52.0)
 	_btn(vb, "Neuer Lauf", show_start_select, 52.0)
+	_btn(vb, "Stammbaum", show_lineage)
 	_btn(vb, "Laborjournal", show_genlab)
 	_btn(vb, "Hauptmenü", show_main_menu)

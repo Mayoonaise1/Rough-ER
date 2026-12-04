@@ -31,6 +31,8 @@ func prompt_text() -> String:
 			return "[E] Zyste öffnen"
 		"mutagen":
 			return "[E] Mutagen aufnehmen – ein Teil mutiert aufwärts"
+		"capsule":
+			return "[E] Sporenkapsel bergen – %d DNA" % int(data.get("dna", 0))
 	return ""
 
 
@@ -73,6 +75,17 @@ func _draw() -> void:
 			draw_arc(Vector2.ZERO, radius * 0.8, 0, TAU, 32, PartDraw.glow(rc, 1.5), 2.0, true)
 			var def: Dictionary = PartDB.PARTS[inst["id"]]
 			PartDraw.draw_part(self, def["shape"], Vector2(0, sin(t * 2.0) * 3.0), Vector2.UP, def["col"], t, 16.0)
+		"capsule":
+			var pulse2: float = 1.0 + sin(t * 2.0) * 0.06
+			draw_circle(Vector2.ZERO, radius * 0.9, Color(col.r, col.g, col.b, 0.1))
+			for i in 14:
+				var a2: float = i * TAU / 14.0 + t * 0.3
+				var d2 := Vector2.from_angle(a2)
+				draw_line(d2 * radius * 0.42 * pulse2, d2 * radius * 0.62 * pulse2, PartDraw.glow(col, 1.3), 2.0, true)
+			draw_circle(Vector2.ZERO, radius * 0.42 * pulse2, Color(col.r * 0.5, col.g * 0.5, col.b * 0.5, 0.9))
+			draw_arc(Vector2.ZERO, radius * 0.42 * pulse2, 0, TAU, 28, PartDraw.glow(col, 1.6), 2.5, true)
+			for i in 3:
+				draw_circle(Vector2.from_angle(t * 1.5 + i * TAU / 3.0) * radius * 0.18, 3.5, Color(0.6, 1.2, 2.0))
 		"grow", "reroll", "mutagen", "chest":
 			var c := col
 			var pulse: float = 1.0 + sin(t * 3.0) * 0.08
