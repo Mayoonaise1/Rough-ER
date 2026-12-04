@@ -18,6 +18,9 @@ const STAT_NAMES := {
 	"kill_heal": "Heilung pro Kill", "explode_kill": "% Explosion bei Kill",
 	"minion_kill": "% Klon bei Kill", "proj_bonus": "Zusatz-Projektile",
 	"pierce_bonus": "Durchschlag", "speed_pct": "% Tempo", "poison_pct": "% Giftschaden",
+	"resist_gain": "% Resistenz-Aufbau", "engulf_pct": "% Verschlingen-Schwelle", "digest_heal": "% Verdauungsheilung",
+	"host_cap": "max. Wirte", "host_pct": "% Wirt-Stärke", "infect_amp": "% Schaden gegen Infizierte",
+	"cheat_death": "Todesrettung pro Raum",
 }
 
 const MOD_POOL := [
@@ -28,7 +31,7 @@ const MOD_POOL := [
 ]
 const RARE_MODS := [["proj_bonus", 1, 1], ["pierce_bonus", 1, 1], ["minion_kill", 6, 12]]
 
-# unlock: 0 = von Anfang an, >0 = DNA-Kosten im Genlabor, -1 = Kern, -2 = nur Fusion, -3 = nur Boss
+# unlock: 0 = von Anfang an, >0 = DNA-Kosten im Laborjournal, -1 = Kern, -2 = nur Fusion, -3 = nur Boss
 var PARTS := {
 	"nucleus": {"name": "Zellkern", "desc": "Das Herz deiner Zelle. Kann nicht entfernt werden.", "cat": "core",
 		"col": Color(0.95, 0.85, 0.4), "shape": "nucleus", "unlock": -1,
@@ -40,13 +43,13 @@ var PARTS := {
 	"cilia": {"name": "Wimpern", "desc": "Feine Härchen: Tempo in alle Richtungen und mehr Wendigkeit.",
 		"cat": "move", "col": Color(0.6, 0.9, 1.0), "shape": "cilia", "unlock": 0,
 		"stats": {"omni": 38.0, "turn": 1.2}, "mass": 0.4},
-	"pseudopod": {"name": "Scheinfüßchen", "desc": "Zäher Fortsatz: etwas Schub, etwas Leben.",
-		"cat": "move", "col": Color(0.9, 0.7, 1.0), "shape": "pseudopod", "unlock": 25, "thrust": 70.0,
+	"pseudopod": {"arch": ["amoebe"], "name": "Scheinfüßchen", "desc": "Zäher Fortsatz: etwas Schub, etwas Leben.",
+		"cat": "move", "col": Color(0.9, 0.7, 1.0), "shape": "pseudopod", "unlock": 0, "thrust": 70.0,
 		"stats": {"omni": 15.0, "hp": 12.0}, "mass": 0.8},
 	"jet": {"name": "Kontraktile Düse", "desc": "[Leertaste] Stoßartiger Sprint – in Schubrichtung der Düse.",
 		"cat": "move", "col": Color(0.5, 0.8, 1.0), "shape": "jet", "unlock": 40,
 		"weapon": {"type": "dash", "power": 680.0, "cd": 1.5}, "mass": 0.7},
-	"twin_flagellum": {"name": "Doppelgeißel", "desc": "Zwei verdrillte Geißeln: enormer Schub, kostet Energie-Regeneration.",
+	"twin_flagellum": {"arch": ["bakterie"], "name": "Doppelgeißel", "desc": "Zwei verdrillte Geißeln: enormer Schub, kostet Energie-Regeneration.",
 		"cat": "move", "col": Color(0.3, 1.0, 0.6), "shape": "twin", "unlock": 70, "thrust": 260.0,
 		"stats": {"energy_regen": -2.0}, "mass": 0.9},
 	"fin": {"name": "Gleitmembran", "desc": "Flossensaum: Schub, Wendigkeit und Ausweichen.",
@@ -63,7 +66,7 @@ var PARTS := {
 	"claw": {"name": "Chitinklaue", "desc": "[LMT] Schnelle Hiebe in weitem Bogen.",
 		"cat": "weapon", "col": Color(1.0, 0.8, 0.4), "shape": "claw", "unlock": 30,
 		"weapon": {"type": "melee", "dmg": 11.0, "cd": 0.28, "range": 42.0, "arc": 2.0, "heal": 0.0, "knock": 90.0}, "mass": 0.6},
-	"toxin": {"name": "Toxinvakuole", "desc": "[LMT] Verschießt Giftblasen in ihre Richtung.",
+	"toxin": {"arch": ["bakterie"], "name": "Toxinvakuole", "desc": "[LMT] Verschießt Giftblasen in ihre Richtung.",
 		"cat": "weapon", "col": Color(0.6, 1.0, 0.2), "shape": "toxin", "unlock": 0,
 		"weapon": {"type": "shooter", "dmg": 9.0, "cd": 0.5, "speed": 520.0, "count": 1, "spread": 0.0, "pierce": 0,
 			"energy": 4.0, "poison": 5.0, "slow": 0.0, "homing": false, "radial": false, "life": 1.2, "size": 7.0}, "mass": 0.6},
@@ -71,7 +74,7 @@ var PARTS := {
 		"cat": "weapon", "col": Color(1.0, 0.9, 0.3), "shape": "spore", "unlock": 35,
 		"weapon": {"type": "shooter", "dmg": 7.0, "cd": 0.7, "speed": 480.0, "count": 3, "spread": 0.35, "pierce": 0,
 			"energy": 6.0, "poison": 0.0, "slow": 0.0, "homing": false, "radial": false, "life": 1.0, "size": 5.0}, "mass": 0.6},
-	"needle": {"name": "Nadelwerfer", "desc": "[LMT] Sehr schnelle Kalknadeln.",
+	"needle": {"arch": ["bakterie"], "name": "Nadelwerfer", "desc": "[LMT] Sehr schnelle Kalknadeln.",
 		"cat": "weapon", "col": Color(0.9, 0.95, 1.0), "shape": "needle", "unlock": 45,
 		"weapon": {"type": "shooter", "dmg": 6.0, "cd": 0.16, "speed": 820.0, "count": 1, "spread": 0.06, "pierce": 0,
 			"energy": 2.0, "poison": 0.0, "slow": 0.0, "homing": false, "radial": false, "life": 0.8, "size": 4.0}, "mass": 0.5},
@@ -81,7 +84,7 @@ var PARTS := {
 	"acid": {"name": "Säurehülle", "desc": "Ätzende Aura: schadet allen Gegnern in der Nähe des Organs.",
 		"cat": "weapon", "col": Color(0.8, 1.0, 0.3), "shape": "acid", "unlock": 60,
 		"weapon": {"type": "aura", "dps": 10.0, "radius": 60.0}, "mass": 0.6},
-	"harpoon": {"name": "Pilus-Harpune", "desc": "[LMT] Langsamer, durchschlagender Pfeil.",
+	"harpoon": {"arch": ["bakterie"], "name": "Pilus-Harpune", "desc": "[LMT] Langsamer, durchschlagender Pfeil.",
 		"cat": "weapon", "col": Color(0.9, 0.6, 1.0), "shape": "harpoon", "unlock": 65,
 		"weapon": {"type": "shooter", "dmg": 24.0, "cd": 0.9, "speed": 700.0, "count": 1, "spread": 0.0, "pierce": 3,
 			"energy": 8.0, "poison": 0.0, "slow": 0.0, "homing": false, "radial": false, "life": 1.1, "size": 6.0}, "mass": 0.7},
@@ -120,8 +123,8 @@ var PARTS := {
 	"ribosome": {"name": "Ribosom", "desc": "Proteinfabrik: mehr Schaden.",
 		"cat": "utility", "col": Color(0.9, 0.4, 0.6), "shape": "ribosome", "unlock": 35,
 		"stats": {"dmg_pct": 14.0}, "mass": 0.4},
-	"lyso": {"name": "Lysosom", "desc": "Verdaut Beute: Heilung pro Kill und Lebensraub.",
-		"cat": "utility", "col": Color(0.85, 0.3, 0.9), "shape": "lyso", "unlock": 45,
+	"lyso": {"arch": ["amoebe"], "name": "Lysosom", "desc": "Verdaut Beute: Heilung pro Kill und Lebensraub.",
+		"cat": "utility", "col": Color(0.85, 0.3, 0.9), "shape": "lyso", "unlock": 0,
 		"stats": {"kill_heal": 5.0, "lifesteal": 2.0}, "mass": 0.4},
 	"eye": {"name": "Augenfleck", "desc": "Lichtsinn: höhere kritische Trefferchance.",
 		"cat": "utility", "col": Color(1.0, 0.3, 0.3), "shape": "eye", "unlock": 40,
@@ -132,12 +135,42 @@ var PARTS := {
 	"mitosis": {"name": "Mitosekern", "desc": "Schnürt regelmäßig einen kleinen Kampfklon ab.",
 		"cat": "utility", "col": Color(0.7, 1.0, 0.9), "shape": "mitosis", "unlock": 90,
 		"weapon": {"type": "spawner", "cd": 9.0}, "mass": 0.8},
-	"plasmid": {"name": "Plasmid", "desc": "Fremde Gene: mehr DNA und Biomasse.",
+	"plasmid": {"arch": ["bakterie"], "name": "Plasmid", "desc": "Fremde Gene: mehr DNA und Biomasse.",
 		"cat": "utility", "col": Color(0.4, 1.0, 1.0), "shape": "plasmid", "unlock": 60,
 		"stats": {"dna_pct": 25.0, "bio_pct": 15.0}, "mass": 0.2},
-	"peroxi": {"name": "Peroxisom", "desc": "Reaktive Stoffe: mehr Giftschaden, Gegner explodieren manchmal.",
+	"peroxi": {"arch": ["bakterie"], "name": "Peroxisom", "desc": "Reaktive Stoffe: mehr Giftschaden, Gegner explodieren manchmal.",
 		"cat": "utility", "col": Color(1.0, 1.0, 0.5), "shape": "peroxi", "unlock": 85,
 		"stats": {"poison_pct": 40.0, "explode_kill": 8.0}, "mass": 0.4},
+
+	# ---------- Archetyp-Teile ----------
+	"endospore": {"arch": ["bakterie"], "name": "Endospore", "desc": "Überdauerungsform: rettet dich einmal pro Raum vor dem Tod.",
+		"cat": "defense", "col": Color(0.95, 0.85, 0.55), "shape": "endospore", "unlock": 50,
+		"stats": {"cheat_death": 1.0, "hp": 10.0}, "mass": 0.6},
+	"efflux": {"arch": ["bakterie"], "name": "Effluxpumpe", "desc": "Pumpt Schadstoffe hinaus: Resistenzen bauen sich schneller und höher auf.",
+		"cat": "utility", "col": Color(0.4, 0.9, 0.9), "shape": "efflux", "unlock": 40,
+		"stats": {"resist_gain": 60.0, "regen": 0.5}, "mass": 0.4},
+	"food_vac": {"arch": ["amoebe"], "name": "Nahrungsvakuole", "desc": "Verschlingt größere Beute und verdaut sie nahrhafter.",
+		"cat": "utility", "col": Color(1.0, 0.75, 0.5), "shape": "vacuole", "unlock": 0,
+		"stats": {"engulf_pct": 10.0, "digest_heal": 40.0}, "mass": 0.5},
+	"ecto": {"arch": ["amoebe"], "name": "Ektoplasma", "desc": "Zähflüssige Außenschicht: viel Leben und Regeneration.",
+		"cat": "defense", "col": Color(1.0, 0.65, 0.55), "shape": "ecto", "unlock": 30,
+		"stats": {"hp": 35.0, "regen": 0.8}, "mass": 1.2},
+	"virion": {"arch": ["virus"], "name": "Virionwerfer", "desc": "[LMT] Verschießt infektiöse Virionen.",
+		"cat": "weapon", "col": Color(0.85, 0.5, 1.0), "shape": "virion", "unlock": 0,
+		"weapon": {"type": "shooter", "dmg": 5.0, "cd": 0.5, "speed": 560.0, "count": 1, "spread": 0.0, "pierce": 0,
+			"energy": 2.0, "poison": 0.0, "slow": 0.0, "homing": false, "radial": false, "life": 1.0, "size": 5.0}, "mass": 0.5},
+	"spikeprot": {"arch": ["virus"], "name": "Spike-Protein", "desc": "Andock-Stachel: Kontaktschaden beim Rammen, infiziert.",
+		"cat": "weapon", "col": Color(1.0, 0.5, 0.8), "shape": "spikeprot", "unlock": 0,
+		"weapon": {"type": "spike", "dmg": 8.0}, "mass": 0.3},
+	"envelope": {"arch": ["virus"], "name": "Virushülle", "desc": "Lipidhülle aus dem letzten Wirt: Leben und Ausweichen.",
+		"cat": "defense", "col": Color(0.8, 0.6, 1.0), "shape": "slime", "unlock": 0,
+		"stats": {"hp": 12.0, "dodge": 4.0}, "mass": 0.4},
+	"capsomer": {"arch": ["virus"], "name": "Kapsomer", "desc": "Kapsid-Baustein: Panzerung und Dornen.",
+		"cat": "defense", "col": Color(0.7, 0.7, 1.0), "shape": "capsomer", "unlock": 35,
+		"stats": {"armor": 3.0, "thorns": 4.0}, "mass": 0.6},
+	"rtase": {"arch": ["virus"], "name": "Reverse Transkriptase", "desc": "Mehr und stärkere Wirte, mehr Schaden gegen Infizierte.",
+		"cat": "utility", "col": Color(1.0, 0.6, 1.0), "shape": "rtase", "unlock": 45,
+		"stats": {"host_cap": 1.0, "host_pct": 20.0, "infect_amp": 8.0}, "mass": 0.3},
 
 	# ---------- Fusionsteile (nur durch Evolutionsrezepte) ----------
 	"venom_spike": {"name": "Giftstachel", "desc": "Rammstachel, der zusätzlich vergiftet.",
@@ -209,29 +242,62 @@ var BIOMES := {
 	"ursuppe": {"name": "Ursuppe", "seg": 0, "bg": Color(0.02, 0.1, 0.12), "wall": Color(0.1, 0.45, 0.42),
 		"pal": [Color(0.2, 0.9, 0.8), Color(0.4, 1.0, 0.5), Color(0.3, 0.6, 1.0)], "hue": 0.45,
 		"prefs": ["spike", "mouth", "flagellum", "cilia", "toxin", "chloro"],
-		"boss": "Ur-Amöbe", "boss_part": "boss_tentacle"},
+		"boss": "Ur-Amöbe", "medium": "Urschleim-Agar", "boss_part": "boss_tentacle"},
 	"schlot": {"name": "Thermalschlot", "seg": 1, "bg": Color(0.13, 0.04, 0.03), "wall": Color(0.55, 0.18, 0.06),
 		"pal": [Color(1.0, 0.5, 0.15), Color(1.0, 0.8, 0.3), Color(1.0, 0.3, 0.3)], "hue": 0.04,
 		"prefs": ["spike", "lance", "claw", "acid", "flagellum", "wall", "chitin"],
-		"boss": "Schlotwurm", "boss_part": "boss_magma"},
+		"boss": "Schlotwurm", "medium": "Thermal-Kultur", "boss_part": "boss_magma"},
 	"eis": {"name": "Eismeer", "seg": 1, "bg": Color(0.03, 0.07, 0.16), "wall": Color(0.35, 0.6, 0.85),
 		"pal": [Color(0.6, 0.9, 1.0), Color(0.9, 0.95, 1.0), Color(0.4, 0.6, 1.0)], "hue": 0.56,
 		"prefs": ["needle", "harpoon", "stinger", "cilia", "chitin", "fin"],
-		"boss": "Frostdiatomee", "boss_part": "boss_cryo"},
+		"boss": "Frostdiatomee", "medium": "Kryo-Agar", "boss_part": "boss_cryo"},
 	"saeure": {"name": "Säuresumpf", "seg": 2, "bg": Color(0.06, 0.09, 0.02), "wall": Color(0.45, 0.55, 0.1),
 		"pal": [Color(0.8, 1.0, 0.2), Color(0.7, 0.3, 1.0), Color(1.0, 1.0, 0.4)], "hue": 0.22,
 		"prefs": ["toxin", "spore", "acid", "slime", "peroxi", "pseudopod"],
-		"boss": "Prionenkönigin", "boss_part": "boss_prion"},
+		"boss": "Prionenkönigin", "medium": "Säure-Bouillon", "boss_part": "boss_prion"},
 	"blut": {"name": "Wirtsblutbahn", "seg": 2, "bg": Color(0.13, 0.02, 0.05), "wall": Color(0.6, 0.1, 0.2),
 		"pal": [Color(1.0, 0.3, 0.4), Color(1.0, 0.6, 0.7), Color(0.9, 0.9, 1.0)], "hue": 0.97,
 		"prefs": ["mouth", "claw", "electro", "jet", "mirror", "lyso"],
-		"boss": "Makrophage", "boss_part": "boss_phage"},
+		"boss": "Makrophage", "medium": "Blutagar", "boss_part": "boss_phage"},
 	"kern": {"name": "Urozean-Kern", "seg": 3, "bg": Color(0.05, 0.02, 0.11), "wall": Color(0.45, 0.2, 0.7),
 		"pal": [Color(0.8, 0.5, 1.0), Color(1.0, 0.85, 0.4), Color(0.4, 0.9, 1.0)], "hue": 0.78,
 		"prefs": ["harpoon", "electro", "lance", "spore", "mouth", "twin_flagellum", "golgi", "mirror"],
-		"boss": "Der Erste", "boss_part": "boss_genesis"},
+		"boss": "Der Erste", "medium": "Urozean-Extrakt", "boss_part": "boss_genesis"},
 }
 const SEG_BIOMES := [["ursuppe"], ["schlot", "eis"], ["saeure", "blut"], ["kern"]]
+
+var ARCHETYPES := {
+	"bakterie": {"name": "Bakterie", "role": "Fernkampf · Gift · Anpassung", "start": true, "playable": true,
+		"desc": "Robuster Stäbchen-Einzeller mit Geißel und Toxinen.",
+		"mech": "Gentransfer: Besiegte Gegner hinterlassen Plasmide, die deinen Teilen neue Mutationen geben.\nResistenz: Schaden einer Sorte, die dich oft trifft, wird in jedem Raum schwächer.",
+		"edit": "Stäbchenform, klassisches Raster mit Spiegelsymmetrie.",
+		"color": Color(0.35, 0.9, 0.5), "wobble": 0.5, "style": "rod", "rule": "grid", "max_r": 5, "cap": 6, "hp": 45.0,
+		"base_stats": {},
+		"parts": [["toxin", 1, 0, 0], ["mito", -1, 0, 3], ["flagellum", -2, 0, 3]]},
+	"amoebe": {"name": "Amöbe", "role": "Nahkampf · Tank · Wachstum", "start": true, "playable": true,
+		"desc": "Formloser Räuber, der seine Beute umfließt.",
+		"mech": "Phagozytose: Gegner unter 35 % Leben oder deutlich kleinere Zellen, die du berührst, werden verschlungen. Das heilt dich, lässt dich dauerhaft wachsen und gibt dir 12 s lang eine ihrer Waffen.",
+		"edit": "Formlos: Organellen schweben frei im Zellplasma und müssen nicht aneinandergrenzen.",
+		"color": Color(1.0, 0.6, 0.4), "wobble": 2.4, "style": "blob", "rule": "free", "max_r": 4, "cap": 6, "hp": 85.0,
+		"base_stats": {"omni": 12.0, "turn": 0.6},
+		"parts": [["mouth", 1, 0, 0], ["pseudopod", -1, 1, 2], ["pseudopod", 0, -1, 4], ["lyso", -1, 0, 3]]},
+	"virus": {"name": "Virus", "role": "Beschwörer · Masse", "start": true, "playable": true,
+		"desc": "Winziges Kapsid ohne eigenen Stoffwechsel – stark nur durch seine Wirte.",
+		"mech": "Infektion: Jeder deiner Treffer infiziert. Infizierte Gegner erleiden mehr Schaden und erheben sich nach dem Tod als Wirte, die für dich kämpfen.",
+		"edit": "Kapsid: Jedes Teil wird automatisch dreifach radialsymmetrisch kopiert. Wenige Plätze, aber jeder zählt dreifach.",
+		"color": Color(0.75, 0.45, 1.0), "wobble": 0.0, "style": "capsid", "rule": "radial", "max_r": 3, "cap": 4, "hp": 15.0,
+		"base_stats": {"omni": 45.0, "infect_amp": 15.0},
+		"parts": [["virion", 1, 0, 0]]},
+	"phage": {"name": "Phage", "role": "Assassine · Burst", "start": false, "playable": false,
+		"hint": "Besiege einen Boss mit der Bakterie.", "color": Color(0.85, 0.9, 1.0), "style": "capsid"},
+	"pilz": {"name": "Pilz", "role": "Zonenkontrolle · Fallen", "start": false, "playable": false,
+		"hint": "Erreiche das zweite Nährmedium mit der Amöbe.", "color": Color(0.9, 0.8, 0.5), "style": "blob"},
+	"nanobot": {"name": "Nanobot", "role": "Technik · Präzision", "start": false, "playable": false,
+		"hint": "Finde ein Fundstück in einer Schatzkammer.", "color": Color(0.7, 0.8, 0.9), "style": "capsid"},
+	"parasit": {"name": "Parasit", "role": "Kontrolle · Risiko", "start": false, "playable": false,
+		"hint": "Werde von einem deiner eigenen Ahnen getötet.", "color": Color(0.9, 0.4, 0.5), "style": "rod"},
+}
+const ARCH_ORDER := ["bakterie", "amoebe", "virus", "phage", "pilz", "nanobot", "parasit"]
 
 var _uid := 0
 
@@ -281,11 +347,30 @@ func roll_rarity(rng: RandomNumberGenerator, diff: float, luck: float, min_r: in
 	return 4
 
 
+func part_fits_arch(id: String, arch: String) -> bool:
+	var def: Dictionary = PARTS[id]
+	if not def.has("arch"):
+		return true
+	return (def["arch"] as Array).has(arch)
+
+
+func arch_label(id: String) -> String:
+	var def: Dictionary = PARTS[id]
+	if not def.has("arch"):
+		return ""
+	var names: Array = []
+	for a in def["arch"]:
+		names.append(ARCHETYPES[a]["name"])
+	return ", ".join(PackedStringArray(names))
+
+
 func drop_pool() -> Array:
 	var out: Array = []
 	for id in PARTS:
 		var def: Dictionary = PARTS[id]
 		if def["cat"] == "core" or int(def["unlock"]) < 0:
+			continue
+		if not part_fits_arch(id, Run.arch):
 			continue
 		if Meta.part_unlocked(id):
 			out.append(id)
@@ -317,7 +402,7 @@ func fusion_preview(a: Dictionary, b: Dictionary) -> Dictionary:
 	var key := recipe_key(a["id"], b["id"])
 	if RECIPES.has(key):
 		if not Meta.has_upgrade("recipes"):
-			return {"ok": false, "text": "Evolutionsrezept erkannt! Schalte „Evolutionsrezepte“ im Genlabor frei."}
+			return {"ok": false, "text": "Evolutionsrezept erkannt! Schalte „Evolutionsrezepte“ im Laborjournal frei."}
 		var r: int = maxi(ra, rb)
 		var rid: String = RECIPES[key]
 		return {"ok": true, "id": rid, "rarity": r,
@@ -358,6 +443,8 @@ func inst_rich(inst: Dictionary) -> String:
 	var col := rarity_color(r).to_html(false)
 	var s := "[color=#%s][b]%s[/b] – %s[/color]\n" % [col, def["name"], RARITY_NAMES[r]]
 	s += "[color=#aabbcc]%s[/color]\n" % def["desc"]
+	if def.has("arch"):
+		s += "[color=#cc99ff]Nur für: %s[/color]\n" % arch_label(inst["id"])
 	if def.has("thrust"):
 		s += "Schub: %s\n" % _fmt(float(def["thrust"]) * m)
 	if def.has("weapon"):
@@ -453,10 +540,17 @@ func place_auto(d: CellDesign, inst: Dictionary, spot: Vector2i) -> int:
 func gen_enemy_design(biome_id: String, diff: float, rng: RandomNumberGenerator, size_bonus: int = 0) -> CellDesign:
 	var b: Dictionary = BIOMES[biome_id]
 	var d := CellDesign.new()
+	d.arch = ""
 	d.init_nucleus()
 	d.color = Color.from_hsv(fposmod(float(b["hue"]) + rng.randf_range(-0.08, 0.08), 1.0),
 		rng.randf_range(0.5, 0.85), rng.randf_range(0.75, 1.0))
 	d.wobble = rng.randf_range(0.6, 1.6)
+	d.arch = ""
+	d.look = ["round", "round", "rod", "blob", "capsid"][rng.randi() % 5]
+	if d.look == "capsid":
+		d.wobble = 0.0
+	elif d.look == "blob":
+		d.wobble = rng.randf_range(1.6, 2.6)
 	var prefs: Array = b["prefs"]
 	var weapons: Array = prefs.filter(func(x): return PARTS[x]["cat"] == "weapon")
 	var movers: Array = prefs.filter(func(x): return PARTS[x].has("thrust"))
@@ -493,7 +587,8 @@ func gen_boss_design(biome_id: String, diff: float, rng: RandomNumberGenerator) 
 	var b: Dictionary = BIOMES[biome_id]
 	var d := gen_enemy_design(biome_id, diff + 3.0, rng, 7)
 	d.cell_name = b["boss"]
-	d.wobble = 2.2
+	if d.look != "capsid":
+		d.wobble = 2.2
 	# Das Boss-Teil vorn einsetzen, damit es sofort sichtbar und gefährlich ist
 	var bp := make_inst(b["boss_part"], 3, rng)
 	var def: Dictionary = PARTS[b["boss_part"]]
@@ -509,6 +604,7 @@ func gen_boss_design(biome_id: String, diff: float, rng: RandomNumberGenerator) 
 
 func minion_design(color: Color) -> CellDesign:
 	var d := CellDesign.new()
+	d.arch = ""
 	d.init_nucleus()
 	d.color = color.lightened(0.25)
 	d.add_part(make_inst("spike", 0), 1, 0, 0)

@@ -2,6 +2,7 @@ class_name CellDesign
 extends RefCounted
 ## Bauplan einer Zelle: Teile auf einem Hex-Raster (axiale Koordinaten).
 ## Lokales "Vorne" ist +X (Rotation 0). Jede Rotation zeigt auf einen der 6 Nachbarn.
+## Der Archetyp bestimmt die Bau-Regel (grid / free / radial) und die Membranform.
 
 const HEX := 16.0
 const BASE_SPEED := 110.0
@@ -9,10 +10,12 @@ const MAX_R := 5
 const N_OUTLINE := 48
 const DIRS := [Vector2i(1, 0), Vector2i(0, 1), Vector2i(-1, 1), Vector2i(-1, 0), Vector2i(0, -1), Vector2i(1, -1)]
 
-var parts: Array = []  # {inst: Dictionary, q: int, r: int, rot: int}
+var parts: Array = []  # {inst, q, r, rot, grp, copy}
 var color: Color = Color(0.3, 0.85, 0.75)
 var cell_name: String = "Namenlose Zelle"
 var wobble: float = 1.0
+var arch: String = "bakterie"
+var look: String = ""
 
 var _dirty := true
 var _stats: Dictionary = {}
@@ -60,15 +63,43 @@ static func mirror_rot(rot: int) -> int:
 	return posmod(6 - rot, 6)
 
 
+## Dreht eine Hex-Position um 60° um den Kern.
+static func rot60(h: Vector2i) -> Vector2i:
+	return Vector2i(-h.y, h.x + h.y)
+
+
 static func hex_dist(a: Vector2i, b: Vector2i) -> int:
 	var dq: int = a.x - b.x
 	var dr: int = a.y - b.y
 	return (absi(dq) + absi(dr) + absi(dq + dr)) / 2
 
 
+# ------------------------------------------------------------------ Archetyp-Regeln
+
+func _arch_def() -> Dictionary:
+	if PartDB.ARCHETYPES.has(arch):
+		return PartDB.ARCHETYPES[arch]
+	return {}
+
+
+func rule() -> String:
+	return str(_arch_def().get("rule", "grid"))
+
+
+func max_r() -> int:
+	return int(_arch_def().get("max_r", MAX_R))
+
+
+func style() -> String:
+	if look != "":
+		return look
+	return str(_arch_def().get("style", "round"))
+
+
 func init_nucleus() -> void:
 	parts.clear()
-	parts.append({"inst": PartDB.make_inst("nucleus", 0), "q": 0, "r": 0, "rot": 0})
+	var inst := PartDB.make_inst("nucleus", 0)
+	parts.append({"inst": inst, "q": 0, "r": 0, "rot": 0, "grp": int(inst["uid"]), "copy": false})
 	mark_dirty()
 
 
@@ -87,52 +118,95 @@ func is_free(q: int, r: int) -> bool:
 	return index_at(q, r) == -1
 
 
-func can_place(q: int, r: int) -> bool:
-	if hex_dist(Vector2i(q, r), Vector2i.ZERO) > MAX_R:
-		return false
-	if not is_free(q, r):
-		return false
+func _has_neighbor(h: Vector2i) -> bool:
 	for d in DIRS:
-		var n := Vector2i(q, r) + (d as Vector2i)
+		var n: Vector2i = h + (d as Vector2i)
 		if not is_free(n.x, n.y):
 			return true
 	return false
 
 
+func can_place(q: int, r: int) -> bool:
+	var h := Vector2i(q, r)
+	if hex_dist(h, Vector2i.ZERO) > max_r() or not is_free(q, r):
+		return false
+	if rule() == "free":
+		return h != Vector2i.ZERO
+	return _has_neighbor(h)
+
+
+## Positionen einer Teilegruppe (beim Virus 3-fach rotiert, sonst nur eine).
+func group_spots(h: Vector2i) -> Array:
+	if rule() != "radial" or h == Vector2i.ZERO:
+		return [h]
+	var a := rot60(rot60(h))
+	var b := rot60(rot60(a))
+	return [h, a, b]
+
+
+func can_place_group(h: Vector2i) -> bool:
+	if rule() != "radial":
+		return can_place(h.x, h.y)
+	if h == Vector2i.ZERO:
+		return false
+	for s in group_spots(h):
+		var sp: Vector2i = s
+		if hex_dist(sp, Vector2i.ZERO) > max_r() or not is_free(sp.x, sp.y):
+			return false
+	return _has_neighbor(h)
+
+
 func count_parts() -> int:
-	return parts.size() - 1
+	var n := 0
+	for i in range(1, parts.size()):
+		if not bool(parts[i].get("copy", false)):
+			n += 1
+	return n
 
 
 func add_part(inst: Dictionary, q: int, r: int, rot: int) -> void:
-	parts.append({"inst": inst, "q": q, "r": r, "rot": posmod(rot, 6)})
+	parts.append({"inst": inst, "q": q, "r": r, "rot": posmod(rot, 6), "grp": int(inst["uid"]), "copy": false})
 	mark_dirty()
 
 
-## Entfernt ein Teil. Teile, die danach keine Verbindung mehr zum Kern haben,
-## fallen ebenfalls ab. Gibt alle entfernten Teil-Instanzen zurück.
+## Platziert ein Teil nach Archetyp-Regel (Virus: drei Kopien, die dieselbe Instanz teilen).
+func add_group(inst: Dictionary, q: int, r: int, rot: int) -> void:
+	var spots := group_spots(Vector2i(q, r))
+	var grp: int = int(inst["uid"])
+	for k in spots.size():
+		var s: Vector2i = spots[k]
+		parts.append({"inst": inst, "q": s.x, "r": s.y, "rot": posmod(rot + k * 2, 6), "grp": grp, "copy": k > 0})
+	mark_dirty()
+
+
+## Entfernt ein Teil (und seine Gruppe). Bei Raster-Regeln fallen abgetrennte Teile mit ab.
+## Gibt die entfernten Original-Instanzen zurück.
 func remove_index(idx: int) -> Array:
-	var out: Array = []
 	if idx <= 0 or idx >= parts.size():
-		return out
-	out.append(parts[idx]["inst"])
-	parts.remove_at(idx)
-	var connected := {}
-	var queue: Array = [Vector2i.ZERO]
-	connected[Vector2i.ZERO] = true
-	while not queue.is_empty():
-		var cur: Vector2i = queue.pop_back()
-		for d in DIRS:
-			var n: Vector2i = cur + (d as Vector2i)
-			if not connected.has(n) and not is_free(n.x, n.y):
-				connected[n] = true
-				queue.append(n)
-	var keep: Array = []
-	for p in parts:
-		if connected.has(Vector2i(int(p["q"]), int(p["r"]))):
-			keep.append(p)
-		else:
+		return []
+	var removed := {}
+	removed[int(parts[idx].get("grp", -1))] = true
+	var snapshot: Array = parts.duplicate()
+	parts = parts.filter(func(p): return not removed.has(int(p.get("grp", -2))))
+	if rule() != "free":
+		var connected := {}
+		var queue: Array = [Vector2i.ZERO]
+		connected[Vector2i.ZERO] = true
+		while not queue.is_empty():
+			var cur: Vector2i = queue.pop_back()
+			for d in DIRS:
+				var n: Vector2i = cur + (d as Vector2i)
+				if not connected.has(n) and not is_free(n.x, n.y):
+					connected[n] = true
+					queue.append(n)
+		for p in parts:
+			if not connected.has(Vector2i(int(p["q"]), int(p["r"]))):
+				removed[int(p.get("grp", -2))] = true
+		parts = parts.filter(func(p): return not removed.has(int(p.get("grp", -2))))
+	var out: Array = []
+	for p in snapshot:
+		if removed.has(int(p.get("grp", -2))) and not bool(p.get("copy", false)):
 			out.append(p["inst"])
-	parts = keep
 	mark_dirty()
 	return out
 
@@ -146,8 +220,9 @@ func to_dict() -> Dictionary:
 	for p in parts:
 		var inst: Dictionary = p["inst"]
 		arr.append({"id": inst["id"], "rarity": int(inst["rarity"]), "mods": (inst["mods"] as Array).duplicate(true),
-			"q": int(p["q"]), "r": int(p["r"]), "rot": int(p["rot"])})
-	return {"name": cell_name, "color": color.to_html(false), "wobble": wobble, "parts": arr}
+			"q": int(p["q"]), "r": int(p["r"]), "rot": int(p["rot"]),
+			"grp": int(p.get("grp", -1)), "copy": bool(p.get("copy", false))})
+	return {"name": cell_name, "color": color.to_html(false), "wobble": wobble, "arch": arch, "look": look, "parts": arr}
 
 
 static func from_dict(data: Dictionary) -> CellDesign:
@@ -155,16 +230,35 @@ static func from_dict(data: Dictionary) -> CellDesign:
 	d.cell_name = str(data.get("name", "Unbekannt"))
 	d.color = Color.html(str(data.get("color", "55ddcc")))
 	d.wobble = float(data.get("wobble", 1.0))
+	d.arch = str(data.get("arch", ""))
+	d.look = str(data.get("look", ""))
 	d.parts.clear()
+	var grp_map := {}
+	var copies: Array = []
 	for p in data.get("parts", []):
 		var id: String = str(p["id"])
 		if not PartDB.PARTS.has(id):
 			continue
+		var old_grp: int = int(p.get("grp", -1))
+		var entry := {"q": int(p["q"]), "r": int(p["r"]), "rot": int(p["rot"]), "copy": bool(p.get("copy", false))}
+		if entry["copy"]:
+			entry["old_grp"] = old_grp
+			copies.append(entry)
+			continue
 		var inst := PartDB.make_inst(id, int(p["rarity"]))
 		inst["mods"] = (p.get("mods", []) as Array).duplicate(true)
-		d.parts.append({"inst": inst, "q": int(p["q"]), "r": int(p["r"]), "rot": int(p["rot"])})
+		entry["inst"] = inst
+		entry["grp"] = int(inst["uid"])
+		if old_grp != -1:
+			grp_map[old_grp] = inst
+		d.parts.append(entry)
+	for c in copies:
+		if grp_map.has(c["old_grp"]):
+			var inst2: Dictionary = grp_map[c["old_grp"]]
+			d.parts.append({"inst": inst2, "q": c["q"], "r": c["r"], "rot": c["rot"], "grp": int(inst2["uid"]), "copy": true})
 	if d.index_at(0, 0) == -1:
-		d.parts.insert(0, {"inst": PartDB.make_inst("nucleus", 0), "q": 0, "r": 0, "rot": 0})
+		var n := PartDB.make_inst("nucleus", 0)
+		d.parts.insert(0, {"inst": n, "q": 0, "r": 0, "rot": 0, "grp": int(n["uid"]), "copy": false})
 	d.mark_dirty()
 	return d
 
@@ -186,6 +280,9 @@ func _recompute() -> void:
 	var s := {}
 	for k in PartDB.STAT_NAMES.keys():
 		s[k] = 0.0
+	var base: Dictionary = _arch_def().get("base_stats", {})
+	for k in base:
+		s[k] = float(s.get(k, 0.0)) + float(base[k])
 	var thrust: Array = []
 	var weapons: Array = []
 	var mass := 0.0
@@ -242,21 +339,37 @@ func _compute_outline() -> void:
 				if far > best:
 					best = far
 		_radii[i] = best
-	var sm := PackedFloat32Array()
-	sm.resize(N_OUTLINE)
+	var passes := 3 if style() == "rod" else 1
+	for _k in passes:
+		var sm := PackedFloat32Array()
+		sm.resize(N_OUTLINE)
+		for i in N_OUTLINE:
+			sm[i] = (_radii[(i - 1 + N_OUTLINE) % N_OUTLINE] + _radii[i] * 2.0 + _radii[(i + 1) % N_OUTLINE]) * 0.25
+		_radii = sm
 	_extent = HEX
 	for i in N_OUTLINE:
-		sm[i] = (_radii[(i - 1 + N_OUTLINE) % N_OUTLINE] + _radii[i] * 2.0 + _radii[(i + 1) % N_OUTLINE]) * 0.25
-		_extent = maxf(_extent, sm[i])
-	_radii = sm
+		_extent = maxf(_extent, _radii[i])
+
+
+func capsid_r() -> float:
+	return extent() * 1.06
 
 
 func outline(t: float) -> PackedVector2Array:
 	get_stats()
+	var st := style()
 	var pts := PackedVector2Array()
 	for i in N_OUTLINE:
 		var a: float = TAU * i / N_OUTLINE
-		var r: float = _radii[i] + (sin(a * 3.0 + t * 2.1) * 1.6 + sin(a * 5.0 - t * 2.7) * 1.0) * wobble
+		var r: float = _radii[i]
+		match st:
+			"capsid":
+				var x: float = fposmod(a, PI / 3.0) - PI / 6.0
+				r = capsid_r() * cos(PI / 6.0) / cos(x) + sin(t * 3.0) * 0.4
+			"blob":
+				r += (sin(a * 2.0 + t * 1.1) * 3.5 + sin(a * 3.0 - t * 1.7) * 2.5 + sin(a * 5.0 + t * 2.3) * 1.2) * wobble
+			_:
+				r += (sin(a * 3.0 + t * 2.1) * 1.6 + sin(a * 5.0 - t * 2.7) * 1.0) * wobble
 		pts.append(Vector2.from_angle(a) * r)
 	return pts
 

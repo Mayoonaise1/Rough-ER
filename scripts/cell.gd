@@ -1,17 +1,25 @@
 class_name Cell
 extends Node2D
-## Eine lebende Zelle (Spieler, Gegner, Klon, Boss). Alle nutzen dasselbe Teilesystem:
-## Was der Spieler im Editor baut, funktioniert für Gegner identisch.
+## Eine lebende Zelle (Spieler, Gegner, Klon, Wirt, Boss). Alle nutzen dasselbe Teilesystem.
+## Gegner kündigen ihre Angriffe an (Ausholen), der Spieler hat Unverwundbarkeit beim Sprint
+## und nach Treffern, Nahkampftreffer lassen Gegner taumeln.
+
+const TELEGRAPH := 0.45
+const CHARGE_WINDUP := 0.55
+const PLAYER_IFRAMES := 0.4
+const DASH_IFRAMES := 0.3
 
 var design: CellDesign
 var stats: Dictionary = {}
 var arena = null
 var team := 1
+var arch := ""
 var is_player := false
 var is_boss := false
 var is_elite := false
 var is_minion := false
 var is_ghost := false
+var is_host := false
 var minion_owner = null
 var display_name := ""
 var hp := 100.0
@@ -26,6 +34,7 @@ var hp_mult := 1.0
 var hp_bonus := 0.0
 var cds: Array = []
 var anims: Array = []
+var temp_weapons: Array = []
 var hit_memory := {}
 var aura_tick := 0.0
 var poison_dps := 0.0
@@ -33,9 +42,15 @@ var poison_t := 0.0
 var poison_show := 0.0
 var slow_t := 0.0
 var stun_t := 0.0
+var stagger_t := 0.0
+var iframe_t := 0.0
 var flash := 0.0
 var dash_t := 0.0
 var dash_cd := 0.0
+var lunge_t := 0.0
+var windup := 0.0
+var windup_max := 0.0
+var windup_kind := ""
 var t := 0.0
 var spawn_t := 0.0
 var lifetime := -1.0
@@ -46,10 +61,22 @@ var target = null
 var last_hit_by = null
 var pending_pulse := 0.0
 var pending_pulse_t := 0.0
+# Amöbe
+var engulf_target = null
+var engulfed_by = null
+var engulf_t := 0.0
+var engulf_dur := 1.0
+var engulf_cd := 0.0
+# Virus
+var infect_owner = null
+# Bakterie
+var resist := {"contact": 0.0, "proj": 0.0, "poison": 0.0, "area": 0.0}
+var cheat_used := false
 
 
 func setup(d: CellDesign, p_team: int, p_arena, opts: Dictionary = {}) -> void:
 	design = d
+	arch = d.arch
 	team = p_team
 	arena = p_arena
 	is_player = opts.get("player", false)
@@ -57,6 +84,7 @@ func setup(d: CellDesign, p_team: int, p_arena, opts: Dictionary = {}) -> void:
 	is_elite = opts.get("elite", false)
 	is_minion = opts.get("minion", false)
 	is_ghost = opts.get("ghost", false)
+	is_host = opts.get("host", false)
 	display_name = opts.get("name", d.cell_name)
 	dmg_mult = opts.get("dmg_mult", 1.0)
 	speed_mult = opts.get("speed_mult", 1.0)
@@ -94,6 +122,10 @@ func mass_k() -> float:
 	return float(stats["mass_factor"]) * scale.x * scale.x * (3.0 if is_boss else 1.0)
 
 
+func targetable() -> bool:
+	return not dead and spawn_t <= 0.0 and engulfed_by == null
+
+
 static func turn_toward(a: float, b: float, step: float) -> float:
 	var diff: float = wrapf(b - a, -PI, PI)
 	return a + clampf(diff, -step, step)
@@ -108,39 +140,58 @@ func _physics_process(delta: float) -> void:
 		spawn_t -= delta
 		queue_redraw()
 		return
+	if engulfed_by != null:
+		if not is_instance_valid(engulfed_by) or engulfed_by.dead:
+			engulfed_by = null
+			z_index = 0
+		else:
+			global_position = global_position.lerp(engulfed_by.global_position, 1.0 - exp(-8.0 * delta))
+			rotation += delta * 2.5
+			queue_redraw()
+			return
 	if lifetime > 0.0:
 		lifetime -= delta
 		if lifetime <= 0.0:
 			die(null)
 			return
+	iframe_t = maxf(0.0, iframe_t - delta)
 	_statuses(delta)
 	if dead:
 		return
 	var move := Vector2.ZERO
 	var aim := rotation
-	var want_primary := false
-	var want_secondary := false
+	var fire_p := false
+	var fire_s := false
 	var want_dash := false
 	if is_player:
 		move = Input.get_vector("move_left", "move_right", "move_up", "move_down")
 		aim = (get_global_mouse_position() - global_position).angle()
-		want_primary = Input.is_action_pressed("primary")
-		want_secondary = Input.is_action_pressed("secondary")
+		fire_p = Input.is_action_pressed("primary")
+		fire_s = Input.is_action_pressed("secondary")
 		want_dash = Input.is_action_just_pressed("dash")
 	else:
 		var r: Array = _ai(delta)
 		move = r[0]
 		aim = r[1]
-		want_primary = r[2]
-		want_secondary = r[3]
-		want_dash = r[4]
+		var res: Array = _ai_attack(delta, bool(r[2]), bool(r[3]), bool(r[4]))
+		fire_p = res[0]
+		fire_s = res[1]
+		if windup > 0.0:
+			move *= 0.3
 	if stun_t > 0.0:
 		move = Vector2.ZERO
-		want_primary = false
-		want_secondary = false
+		fire_p = false
+		fire_s = false
+		want_dash = false
+	elif stagger_t > 0.0:
+		move *= 0.3
+		fire_p = false
+		fire_s = false
 		want_dash = false
 	else:
-		rotation = turn_toward(rotation, aim, design.turn_rate() * delta)
+		rotation = turn_toward(rotation, aim, design.turn_rate() * delta * (0.35 if windup > 0.0 else 1.0))
+	if engulf_target != null:
+		move *= 0.75
 	_move(move, delta)
 	if pending_pulse > 0.0:
 		pending_pulse_t -= delta
@@ -149,10 +200,14 @@ func _physics_process(delta: float) -> void:
 			pending_pulse = 0.0
 	if want_dash:
 		_try_dash(move)
-	_weapons(delta, want_primary, want_secondary)
+	_weapons(delta, fire_p, fire_s)
+	if is_player and arch == "amoebe":
+		_engulf_logic(delta)
 	energy = minf(max_energy, energy + float(stats["energy_regen"]) * delta)
 	if float(stats["regen"]) > 0.0 and poison_t <= 0.0:
 		heal(float(stats["regen"]) * delta)
+	if is_player:
+		modulate.a = 0.45 if iframe_t > 0.0 and fmod(t * 24.0, 2.0) < 1.0 else 1.0
 	queue_redraw()
 
 
@@ -176,7 +231,7 @@ func _try_dash(move: Vector2) -> void:
 	if dash_cd > 0.0:
 		return
 	var dir := Vector2.ZERO
-	var cd := 1.8
+	var cd := 1.6
 	var pulse := 0.0
 	for w in stats["weapons"]:
 		if w["type"] == "dash":
@@ -188,14 +243,15 @@ func _try_dash(move: Vector2) -> void:
 		power = minf(dir.length(), 1400.0)
 		dir = dir.normalized()
 	else:
-		if energy < 20.0:
+		if energy < 15.0:
 			return
-		energy -= 20.0
+		energy -= 15.0
 		dir = move.normalized() if move.length() > 0.1 else Vector2.from_angle(rotation)
-		power = 430.0
+		power = 480.0
 	vel = vel * 0.3 + dir * power
 	dash_t = 0.35
 	dash_cd = cd
+	iframe_t = maxf(iframe_t, DASH_IFRAMES)
 	arena.fx.ring(global_position, radius * 1.6, PartDraw.glow(Color(0.5, 0.9, 1.0), 1.8), 0.3)
 	if pulse > 0.0:
 		pending_pulse = pulse
@@ -206,38 +262,65 @@ func _try_dash(move: Vector2) -> void:
 
 func _weapons(delta: float, primary: bool, secondary: bool) -> void:
 	var rate: float = 1.0 + float(stats["rate_pct"]) / 100.0
-	var ws: Array = stats["weapons"]
 	aura_tick -= delta
 	var aura_now := aura_tick <= 0.0
 	if aura_now:
 		aura_tick = 0.25
+	var ws: Array = stats["weapons"]
 	for i in ws.size():
-		var w: Dictionary = ws[i]
 		cds[i] = maxf(0.0, float(cds[i]) - delta * rate)
 		anims[i] = maxf(0.0, float(anims[i]) - delta * 3.0)
-		match w["type"]:
-			"spike":
-				_spike(w, i)
-			"aura":
-				if aura_now:
-					_aura(w)
-			"melee":
-				if primary and float(cds[i]) <= 0.0:
-					_melee(w, i)
-			"shooter":
-				if primary and float(cds[i]) <= 0.0:
-					_shoot(w, i)
-			"pulse":
-				if secondary and float(cds[i]) <= 0.0:
-					_pulse(w, i)
-			"spawner":
-				if float(cds[i]) <= 0.0:
-					cds[i] = float(w["cd"])
-					anims[i] = 1.0
-					arena.spawn_minion(self, null)
+		var w: Dictionary = ws[i]
+		if _use_weapon(w, i, float(cds[i]), primary, secondary, aura_now):
+			cds[i] = float(w.get("cd", 1.0))
+	var keep: Array = []
+	for tw in temp_weapons:
+		var w2: Dictionary = tw
+		w2["_exp"] = float(w2["_exp"]) - delta
+		if float(w2["_exp"]) <= 0.0:
+			continue
+		w2["_cd"] = maxf(0.0, float(w2["_cd"]) - delta * rate)
+		if _use_weapon(w2, -1, float(w2["_cd"]), primary, secondary, aura_now):
+			w2["_cd"] = float(w2.get("cd", 1.0))
+		keep.append(w2)
+	temp_weapons = keep
 
 
-func _spike(w: Dictionary, i: int) -> void:
+## Löst eine Waffe aus. Gibt true zurück, wenn die Abklingzeit gesetzt werden soll.
+func _use_weapon(w: Dictionary, idx: int, cd: float, primary: bool, secondary: bool, aura_now: bool) -> bool:
+	match w["type"]:
+		"spike":
+			_spike(w, idx)
+		"aura":
+			if aura_now:
+				_aura(w)
+		"melee":
+			if primary and cd <= 0.0:
+				_melee(w, idx)
+				return true
+		"shooter":
+			if primary and cd <= 0.0:
+				return _shoot(w, idx)
+		"pulse":
+			if secondary and cd <= 0.0:
+				return _pulse(w, idx)
+		"spawner":
+			if cd <= 0.0:
+				_anim(idx)
+				arena.spawn_minion(self, null)
+				return true
+	return false
+
+
+func _anim(idx: int) -> void:
+	if idx >= 0 and idx < anims.size():
+		anims[idx] = 1.0
+
+
+func _spike(w: Dictionary, idx: int) -> void:
+	# Gegnerische Stacheln sind nur während eines angekündigten Sturmangriffs gefährlich.
+	if not (is_player or team == 0 or lunge_t > 0.0):
+		return
 	var tip: Vector2 = to_global((w["pos"] as Vector2) + (w["dir"] as Vector2) * CellDesign.HEX * 1.0)
 	var spd: float = vel.length()
 	for h in arena.hostiles_of(team):
@@ -249,7 +332,7 @@ func _spike(w: Dictionary, i: int) -> void:
 			var dmg: float = float(w["dmg"]) * (0.6 + spd / 220.0)
 			var wd: Vector2 = (w["dir"] as Vector2).rotated(rotation)
 			deal(h, dmg, {"contact": true, "poison": float(w.get("poison", 0.0)), "knock": wd * (150.0 + spd * 0.5)})
-			anims[i] = 1.0
+			_anim(idx)
 
 
 func _aura(w: Dictionary) -> void:
@@ -257,12 +340,11 @@ func _aura(w: Dictionary) -> void:
 	var rad: float = float(w["radius"]) * scale.x
 	for h in arena.hostiles_of(team):
 		if h.global_position.distance_to(c) < rad + h.radius:
-			deal(h, float(w["dps"]) * 0.25, {"poison": float(w.get("poison", 0.0)) * 0.25, "quiet": true})
+			deal(h, float(w["dps"]) * 0.25, {"poison": float(w.get("poison", 0.0)) * 0.25, "quiet": true, "kind": "area"})
 
 
-func _melee(w: Dictionary, i: int) -> void:
-	cds[i] = float(w["cd"])
-	anims[i] = 1.0
+func _melee(w: Dictionary, idx: int) -> void:
+	_anim(idx)
 	var origin: Vector2 = to_global(w["pos"])
 	var wd: Vector2 = (w["dir"] as Vector2).rotated(rotation)
 	var reach: float = float(w["range"]) * scale.x
@@ -277,13 +359,12 @@ func _melee(w: Dictionary, i: int) -> void:
 		deal(h, float(w["dmg"]), {"contact": true, "heal": float(w.get("heal", 0.0)), "knock": wd * float(w.get("knock", 100.0))})
 
 
-func _shoot(w: Dictionary, i: int) -> void:
+func _shoot(w: Dictionary, idx: int) -> bool:
 	var cost: float = float(w.get("energy", 0.0))
 	if energy < cost:
-		return
+		return false
 	energy -= cost
-	cds[i] = float(w["cd"])
-	anims[i] = 1.0
+	_anim(idx)
 	var origin: Vector2 = to_global((w["pos"] as Vector2) + (w["dir"] as Vector2) * CellDesign.HEX * 0.6)
 	var base_dir: Vector2 = (w["dir"] as Vector2).rotated(rotation)
 	var count: int = int(w.get("count", 1)) + int(stats["proj_bonus"])
@@ -297,16 +378,17 @@ func _shoot(w: Dictionary, i: int) -> void:
 		elif count > 1:
 			ang = lerpf(-spread, spread, float(k) / float(count - 1))
 		arena.spawn_projectile(self, origin, base_dir.rotated(ang), w)
+	return true
 
 
-func _pulse(w: Dictionary, i: int) -> void:
+func _pulse(w: Dictionary, idx: int) -> bool:
 	var cost: float = float(w.get("energy", 0.0))
 	if energy < cost:
-		return
+		return false
 	energy -= cost
-	cds[i] = float(w["cd"])
-	anims[i] = 1.0
+	_anim(idx)
 	_pulse_at(to_global(w["pos"]), float(w["radius"]) * scale.x, float(w["dmg"]), float(w.get("knock", 200.0)), float(w.get("stun", 0.0)))
+	return true
 
 
 func _pulse_at(c: Vector2, rad: float, dmg: float, knock: float, stun: float) -> void:
@@ -314,7 +396,19 @@ func _pulse_at(c: Vector2, rad: float, dmg: float, knock: float, stun: float) ->
 	arena.fx.bolts(c, rad)
 	for h in arena.hostiles_of(team):
 		if h.global_position.distance_to(c) < rad + h.radius:
-			deal(h, dmg, {"knock": (h.global_position - c).normalized() * knock, "stun": stun})
+			deal(h, dmg, {"knock": (h.global_position - c).normalized() * knock, "stun": stun, "kind": "area"})
+
+
+func _infects() -> bool:
+	if is_player and arch == "virus":
+		return true
+	if minion_owner != null and is_instance_valid(minion_owner) and not minion_owner.dead:
+		return minion_owner.is_player and minion_owner.arch == "virus"
+	return false
+
+
+func _infect_source():
+	return self if is_player else minion_owner
 
 
 ## Schaden verursachen – hier greifen alle Multiplikatoren und On-Hit-Effekte.
@@ -325,7 +419,11 @@ func deal(h, base: float, extra: Dictionary = {}) -> void:
 	var crit: bool = randf() * 100.0 < float(stats["crit"])
 	if crit:
 		dmg *= 2.0
-	var dealt: float = h.take_damage(dmg, self, crit, extra.get("contact", false), extra.get("quiet", false))
+	var contact: bool = extra.get("contact", false)
+	var kind: String = str(extra.get("kind", "contact" if contact else "area"))
+	if _infects() and not h.is_boss:
+		h.infect_owner = _infect_source()
+	var dealt: float = h.take_damage(dmg, self, crit, contact, extra.get("quiet", false), kind)
 	if dealt <= 0.0:
 		return
 	var ls: float = float(stats["lifesteal"]) / 100.0 + float(extra.get("heal", 0.0))
@@ -340,12 +438,19 @@ func deal(h, base: float, extra: Dictionary = {}) -> void:
 		h.slow_t = maxf(h.slow_t, float(extra["slow"]))
 	if float(extra.get("stun", 0.0)) > 0.0:
 		h.stun_t = maxf(h.stun_t, float(extra["stun"]) * (0.3 if h.is_boss else 1.0))
+	if contact and team == 0 and not h.is_boss:
+		# Nahkampftreffer lassen Gegner taumeln und unterbrechen ihr Ausholen
+		h.stagger_t = maxf(h.stagger_t, 0.2 if h.is_elite else 0.4)
+		h.windup = 0.0
+		h.lunge_t = 0.0
 	if extra.has("knock"):
 		h.vel += (extra["knock"] as Vector2) / h.mass_k()
 
 
-func take_damage(dmg: float, src, crit: bool = false, contact: bool = false, quiet: bool = false) -> float:
-	if dead or spawn_t > 0.0:
+func take_damage(dmg: float, src, crit: bool = false, contact: bool = false, quiet: bool = false, kind: String = "area") -> float:
+	if dead or spawn_t > 0.0 or engulfed_by != null:
+		return 0.0
+	if iframe_t > 0.0:
 		return 0.0
 	if randf() * 100.0 < minf(60.0, float(stats["dodge"])):
 		if not quiet:
@@ -353,6 +458,10 @@ func take_damage(dmg: float, src, crit: bool = false, contact: bool = false, qui
 		return 0.0
 	var armor: float = float(stats["armor"])
 	var d: float = dmg * 100.0 / (100.0 + armor * 8.0)
+	if infect_owner != null and is_instance_valid(infect_owner) and not infect_owner.dead:
+		d *= 1.0 + float(infect_owner.stats["infect_amp"]) / 100.0
+	if is_player and arch == "bakterie":
+		d = _resist_hit(d, kind)
 	hp -= d
 	flash = 1.0
 	if src != null:
@@ -361,11 +470,36 @@ func take_damage(dmg: float, src, crit: bool = false, contact: bool = false, qui
 		arena.fx.number(global_position + Vector2(randf_range(-12, 12), -radius), d, crit, is_player)
 	if is_player:
 		arena.add_shake(clampf(d / 6.0, 2.0, 12.0))
+		iframe_t = PLAYER_IFRAMES
 	if contact and src != null and is_instance_valid(src) and float(stats["thorns"]) > 0.0:
-		src.take_damage(float(stats["thorns"]), self, false, false)
+		src.take_damage(float(stats["thorns"]), self, false, false, false, "contact")
 	if hp <= 0.0:
+		if _try_cheat_death():
+			return d
 		die(src)
 	return d
+
+
+func resist_cap() -> float:
+	return 45.0 + float(stats["resist_gain"]) * 0.25
+
+
+func _resist_hit(d: float, kind: String) -> float:
+	var k: String = kind if resist.has(kind) else "area"
+	var r: float = float(resist[k])
+	resist[k] = minf(resist_cap(), r + 2.5 * (1.0 + float(stats["resist_gain"]) / 100.0))
+	return d * (1.0 - r / 100.0)
+
+
+func _try_cheat_death() -> bool:
+	if not is_player or cheat_used or float(stats["cheat_death"]) <= 0.0:
+		return false
+	cheat_used = true
+	hp = max_hp * 0.25
+	iframe_t = 1.5
+	arena.fx.text(global_position + Vector2(0, -radius - 10), "Endospore!", Color(2.0, 1.8, 0.8), 22)
+	arena.fx.ring(global_position, radius * 3.0, Color(2.0, 1.7, 0.7), 0.6)
+	return true
 
 
 func apply_poison(dps: float, src) -> void:
@@ -381,6 +515,8 @@ func heal(amount: float) -> void:
 
 func _statuses(delta: float) -> void:
 	dash_cd = maxf(0.0, dash_cd - delta)
+	lunge_t = maxf(0.0, lunge_t - delta)
+	stagger_t = maxf(0.0, stagger_t - delta)
 	if slow_t > 0.0:
 		slow_t -= delta
 	if stun_t > 0.0:
@@ -388,12 +524,15 @@ func _statuses(delta: float) -> void:
 	if poison_t > 0.0:
 		poison_t -= delta
 		var d: float = poison_dps * delta
+		if is_player and arch == "bakterie":
+			d *= 1.0 - float(resist["poison"]) / 100.0
+			resist["poison"] = minf(resist_cap(), float(resist["poison"]) + delta * 1.5 * (1.0 + float(stats["resist_gain"]) / 100.0))
 		hp -= d
 		poison_show += d
 		if poison_show >= 6.0:
 			arena.fx.text(global_position + Vector2(randf_range(-10, 10), -radius), str(int(poison_show)), Color(0.6, 1.4, 0.3), 13)
 			poison_show = 0.0
-		if hp <= 0.0:
+		if hp <= 0.0 and not _try_cheat_death():
 			die(last_hit_by)
 	else:
 		poison_dps = 0.0
@@ -403,8 +542,77 @@ func die(killer) -> void:
 	if dead:
 		return
 	dead = true
+	if engulf_target != null and is_instance_valid(engulf_target):
+		engulf_target.engulfed_by = null
+		engulf_target.z_index = 0
+	engulf_target = null
 	arena.on_cell_died(self, killer)
 	queue_free()
+
+
+# ------------------------------------------------------------------ Amöbe: Phagozytose
+
+func engulf_threshold() -> float:
+	return 0.35 + float(stats["engulf_pct"]) / 100.0
+
+
+func _engulf_logic(delta: float) -> void:
+	engulf_cd = maxf(0.0, engulf_cd - delta)
+	if engulf_target != null:
+		if not is_instance_valid(engulf_target) or engulf_target.dead:
+			engulf_target = null
+			return
+		engulf_t += delta
+		if engulf_t >= engulf_dur:
+			_digest(engulf_target)
+		return
+	if engulf_cd > 0.0:
+		return
+	var th := engulf_threshold()
+	for h in arena.hostiles_of(team):
+		if h.is_boss:
+			continue
+		if h.global_position.distance_to(global_position) > radius + h.radius * 0.5 + 8.0:
+			continue
+		var small: bool = h.radius < radius * 0.6
+		if h.hp / h.max_hp <= th or small:
+			engulf_target = h
+			h.engulfed_by = self
+			h.z_index = -1
+			h.windup = 0.0
+			h.lunge_t = 0.0
+			engulf_t = 0.0
+			engulf_dur = clampf(0.5 + h.max_hp / 160.0, 0.6, 1.8)
+			arena.fx.ring(h.global_position, h.radius * 2.0, PartDraw.glow(design.color, 1.8), 0.5)
+			arena.fx.text(global_position + Vector2(0, -radius - 12), "Phagozytose!", Color(1.8, 1.1, 0.6), 17)
+			break
+
+
+func _digest(h) -> void:
+	engulf_target = null
+	engulf_cd = 1.5
+	heal(h.max_hp * 0.3 * (1.0 + float(stats["digest_heal"]) / 100.0))
+	Run.growth_hp += 2.0
+	hp_bonus = Run.hp_bonus()
+	refresh_stats()
+	var cands: Array = []
+	for w in h.stats["weapons"]:
+		if w["type"] in ["melee", "shooter", "spike", "aura", "pulse"]:
+			cands.append(w)
+	if not cands.is_empty():
+		var w2: Dictionary = (cands[randi() % cands.size()] as Dictionary).duplicate()
+		w2["pos"] = Vector2(CellDesign.HEX * 1.3, 0.0) if w2["type"] != "aura" else Vector2.ZERO
+		w2["dir"] = Vector2.RIGHT
+		w2["_cd"] = 0.0
+		w2["_exp"] = 12.0
+		temp_weapons.append(w2)
+		while temp_weapons.size() > 3:
+			temp_weapons.pop_front()
+		arena.main.hud.toast("Verdaut: %s – 12 s lang nutzbar" % PartDB.PARTS[w2["id"]]["name"], Color(1.0, 0.7, 0.45))
+	arena.fx.burst(global_position, design.color, radius * 0.6)
+	h.engulfed_by = null
+	h.hp = 0.0
+	h.die(self)
 
 
 # ------------------------------------------------------------------ KI
@@ -416,6 +624,16 @@ func _has_type(tp: String) -> bool:
 	return false
 
 
+func _ready_type(tp: String) -> bool:
+	var ws: Array = stats["weapons"]
+	for i in ws.size():
+		if ws[i]["type"] == tp and float(cds[i]) <= 0.0:
+			if tp == "shooter" and energy < float(ws[i].get("energy", 0.0)):
+				continue
+			return true
+	return false
+
+
 func _main_weapon_dir() -> Vector2:
 	for w in stats["weapons"]:
 		if w["type"] in ["melee", "shooter", "spike"]:
@@ -423,9 +641,58 @@ func _main_weapon_dir() -> Vector2:
 	return Vector2.RIGHT
 
 
+func _start_windup(kind: String, dur: float) -> void:
+	windup = dur
+	windup_max = dur
+	windup_kind = kind
+
+
+func _lunge() -> void:
+	var dir := Vector2.from_angle(rotation)
+	if target != null and is_instance_valid(target):
+		dir = (target.global_position - global_position).normalized()
+	vel = dir * 560.0 * speed_mult
+	lunge_t = 0.5
+	dash_t = 0.35
+	dash_cd = 1.6 if is_boss else 2.4
+
+
+## Gegner holen vor jedem Angriff sichtbar aus – so kann man ausweichen oder zuerst treffen.
+func _ai_attack(delta: float, wp: bool, ws: bool, wc: bool) -> Array:
+	if stun_t > 0.0 or stagger_t > 0.0:
+		return [false, false]
+	if team == 0:
+		# Verbündete (Klone, Wirte) greifen ohne Ankündigung an
+		if wc and dash_cd <= 0.0:
+			_lunge()
+		return [wp, ws]
+	if windup > 0.0:
+		windup -= delta
+		if windup <= 0.0:
+			windup = 0.0
+			match windup_kind:
+				"melee", "shoot":
+					return [true, false]
+				"pulse":
+					return [false, true]
+				"charge":
+					_lunge()
+		return [false, false]
+	var tg: float = TELEGRAPH * (0.75 if is_boss else 1.0)
+	if wc and dash_cd <= 0.0:
+		_start_windup("charge", CHARGE_WINDUP * (0.8 if is_boss else 1.0))
+	elif wp and _ready_type("melee"):
+		_start_windup("melee", tg)
+	elif wp and _ready_type("shooter"):
+		_start_windup("shoot", tg * 0.7)
+	elif ws and _ready_type("pulse"):
+		_start_windup("pulse", 0.6)
+	return [false, false]
+
+
 func _ai(delta: float) -> Array:
 	ai_timer -= delta
-	if target == null or not is_instance_valid(target) or target.dead:
+	if target == null or not is_instance_valid(target) or not target.targetable():
 		target = arena.nearest_hostile(self)
 	if target == null:
 		var mv := Vector2.ZERO
@@ -445,7 +712,7 @@ func _ai(delta: float) -> Array:
 	var ranged := _has_type("shooter") and not (_has_type("melee") or _has_type("spike"))
 	var move := Vector2.ZERO
 	if ranged:
-		var want: float = 280.0 + radius
+		var want: float = 260.0 + radius
 		if dist > want + 70.0:
 			move = dir + side * 0.3
 		elif dist < want - 70.0:
@@ -463,18 +730,16 @@ func _ai(delta: float) -> Array:
 		var facing: bool = absf(wd.angle_to(to)) < 0.45
 		match w["type"]:
 			"melee":
-				if facing and dist - target.radius < float(w["range"]) * scale.x + radius:
+				if facing and dist - target.radius < float(w["range"]) * scale.x + radius + 10.0:
 					primary = true
 			"shooter":
-				if (facing or w.get("radial", false)) and dist < 650.0:
+				if (facing or w.get("radial", false)) and dist < 600.0:
 					primary = true
 			"pulse":
 				if dist < float(w["radius"]) * scale.x + radius + target.radius:
 					secondary = true
-	var dash := (not ranged) and dist < 300.0 and dist > 120.0 and randf() < delta * 0.5
-	if is_boss:
-		dash = dist > 200.0 and randf() < delta * 0.35
-	return [move.normalized() if move.length() > 0.0 else move, aim, primary, secondary, dash]
+	var charge := _has_type("spike") and dist < 300.0 + radius and dist > 50.0 and randf() < delta * 3.0
+	return [move.normalized() if move.length() > 0.0 else move, aim, primary, secondary, charge]
 
 
 # ------------------------------------------------------------------ Zeichnen
@@ -482,10 +747,11 @@ func _ai(delta: float) -> Array:
 func _draw() -> void:
 	if design == null:
 		return
+	var ls: float = 1.0 / scale.x
 	if spawn_t > 0.0:
 		var k: float = 1.0 - clampf(spawn_t, 0.0, 1.0)
-		draw_arc(Vector2.ZERO, radius / scale.x * (2.0 - k), 0.0, TAU, 32, PartDraw.with_a(PartDraw.glow(design.color, 1.6), 0.3 + k * 0.6), 2.0, true)
-		draw_circle(Vector2.ZERO, radius / scale.x * k * 0.5, PartDraw.with_a(design.color, 0.4))
+		draw_arc(Vector2.ZERO, radius * ls * (2.0 - k), 0.0, TAU, 32, PartDraw.with_a(PartDraw.glow(design.color, 1.6), 0.3 + k * 0.6), 2.0, true)
+		draw_circle(Vector2.ZERO, radius * ls * k * 0.5, PartDraw.with_a(design.color, 0.4))
 		return
 	for w in stats["weapons"]:
 		if w["type"] == "aura":
@@ -493,8 +759,12 @@ func _draw() -> void:
 			var rr: float = float(w["radius"]) * (1.0 + sin(t * 3.0) * 0.05)
 			draw_circle(w["pos"], rr, Color(ac.r, ac.g, ac.b, 0.07))
 			draw_arc(w["pos"], rr, t, t + TAU * 0.8, 32, PartDraw.with_a(PartDraw.glow(ac, 1.5), 0.35), 1.5, true)
-	var opts := {"shadow": Vector2(7, 11).rotated(-rotation) / scale.x, "flash": flash, "anims": anims}
-	if poison_t > 0.0:
+	if windup > 0.0:
+		_draw_telegraph(ls)
+	var opts := {"shadow": Vector2(7, 11).rotated(-rotation) * ls, "flash": flash, "anims": anims}
+	if infect_owner != null and is_instance_valid(infect_owner):
+		opts["tint"] = Color(0.8, 0.35, 1.0)
+	elif poison_t > 0.0:
 		opts["tint"] = Color(0.5, 1.0, 0.2)
 	elif slow_t > 0.0:
 		opts["tint"] = Color(0.5, 0.8, 1.0)
@@ -502,21 +772,73 @@ func _draw() -> void:
 		opts["rim"] = Color(2.2, 1.6, 0.4)
 	elif is_ghost:
 		opts["rim"] = Color(1.0, 0.6, 2.0)
+	elif is_host:
+		opts["rim"] = Color(1.5, 0.6, 2.2)
+	if windup > 0.0:
+		var wk: float = 1.0 - windup / maxf(windup_max, 0.01)
+		opts["rim"] = Color(2.0, 0.5 + 0.5 * (1.0 - wk), 0.3)
 	PartDraw.draw_cell(self, design, t, opts)
-	if stun_t > 0.0:
+	if stun_t > 0.0 or stagger_t > 0.0:
 		for k2 in 3:
-			draw_circle(Vector2.from_angle(t * 6.0 + k2 * TAU / 3.0) * radius / scale.x * 0.8, 3.0, Color(2, 2, 0.6))
+			draw_circle(Vector2.from_angle(t * 6.0 + k2 * TAU / 3.0) * radius * ls * 0.8, 3.0, Color(2, 2, 0.6))
+	if infect_owner != null and is_instance_valid(infect_owner):
+		for k3 in 4:
+			draw_circle(Vector2.from_angle(-t * 2.0 + k3 * TAU / 4.0) * radius * ls * 1.15, 2.2, Color(1.4, 0.6, 2.0, 0.8))
 	# Name und Lebensbalken (gegen die Rotation gedreht)
-	draw_set_transform(Vector2.ZERO, -rotation, Vector2.ONE / scale.x)
+	draw_set_transform(Vector2.ZERO, -rotation, Vector2.ONE * ls)
 	var font := ThemeDB.fallback_font
 	if not is_player and not is_boss and hp < max_hp:
 		var bw: float = clampf(radius * 1.6, 30.0, 90.0)
 		var y: float = -radius - 14.0
 		draw_rect(Rect2(-bw * 0.5, y, bw, 4), Color(0, 0, 0, 0.6))
 		draw_rect(Rect2(-bw * 0.5, y, bw * clampf(hp / max_hp, 0.0, 1.0), 4), Color(1.6, 0.35, 0.4) if team == 1 else Color(0.4, 1.6, 0.8))
-	if is_ghost or is_elite:
-		var label := display_name if is_ghost else "Elite"
+	if is_ghost or is_elite or is_host:
+		var label := "Elite"
+		if is_ghost:
+			label = display_name
+		elif is_host:
+			label = "Wirt"
 		var sz := font.get_string_size(label, HORIZONTAL_ALIGNMENT_LEFT, -1, 13)
-		draw_string(font, Vector2(-sz.x * 0.5, -radius - 20.0), label, HORIZONTAL_ALIGNMENT_LEFT, -1, 13,
-			Color(0.85, 0.7, 1.0) if is_ghost else Color(1.0, 0.85, 0.4))
+		var lc := Color(1.0, 0.85, 0.4)
+		if is_ghost:
+			lc = Color(0.85, 0.7, 1.0)
+		elif is_host:
+			lc = Color(0.9, 0.6, 1.0)
+		draw_string(font, Vector2(-sz.x * 0.5, -radius - 20.0), label, HORIZONTAL_ALIGNMENT_LEFT, -1, 13, lc)
 	draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
+
+
+func _draw_telegraph(ls: float) -> void:
+	var k: float = 1.0 - windup / maxf(windup_max, 0.01)
+	var wr: float = radius * ls
+	draw_arc(Vector2.ZERO, wr + 6.0 + (1.0 - k) * 14.0, 0.0, TAU, 40, Color(2.0, 0.4, 0.3, 0.25 + k * 0.6), 2.5, true)
+	var warn := Color(1.6, 0.25, 0.2, 0.12 + k * 0.25)
+	match windup_kind:
+		"melee":
+			for w in stats["weapons"]:
+				if w["type"] != "melee":
+					continue
+				var p0: Vector2 = w["pos"]
+				var d0: Vector2 = w["dir"]
+				var arc: float = float(w["arc"])
+				var rng_r: float = float(w["range"]) + 10.0
+				var pts := PackedVector2Array([p0])
+				for j in 11:
+					var a: float = d0.angle() - arc * 0.5 + arc * j / 10.0
+					pts.append(p0 + Vector2.from_angle(a) * rng_r)
+				draw_colored_polygon(pts, warn)
+		"charge":
+			var ld := Vector2.RIGHT
+			if target != null and is_instance_valid(target):
+				ld = (target.global_position - global_position).normalized().rotated(-rotation)
+			var side := ld.orthogonal() * wr * 0.8
+			var far := ld * (wr + 260.0 * ls)
+			draw_colored_polygon(PackedVector2Array([side, far + side * 0.6, far - side * 0.6, -side]), warn)
+		"shoot":
+			for w in stats["weapons"]:
+				if w["type"] == "shooter":
+					draw_circle((w["pos"] as Vector2) + (w["dir"] as Vector2) * CellDesign.HEX * 0.6, 4.0 + k * 6.0, Color(2.0, 0.6, 0.4, 0.4 + k * 0.5))
+		"pulse":
+			for w in stats["weapons"]:
+				if w["type"] == "pulse":
+					draw_arc(w["pos"], float(w["radius"]) * k, 0.0, TAU, 32, warn * Color(1, 1, 1, 2.0), 2.0, true)

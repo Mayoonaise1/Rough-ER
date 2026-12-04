@@ -1,5 +1,5 @@
 extends Node
-## Metaprogression: dauerhafte DNA, Freischaltungen, Ahnenarchiv (gescheiterte Zellen)
+## Metaprogression: dauerhafte DNA, Freischaltungen, Kryo-Archiv (gescheiterte Zellen)
 ## und Champions (siegreiche Zellen, die später als Bosse auftreten).
 
 const SAVE_PATH := "user://rough_er_meta.json"
@@ -7,12 +7,12 @@ const SAVE_PATH := "user://rough_er_meta.json"
 const UPGRADES := [
 	{"id": "hp1", "name": "Dicke Membran I", "desc": "+20 Start-Leben", "cost": 30},
 	{"id": "cap1", "name": "Zellwachstum I", "desc": "+1 Teile-Kapazität", "cost": 40},
-	{"id": "reroll", "name": "Mutagene Auslage", "desc": "Der Shop der Evolutionsstation kann neu gewürfelt werden.", "cost": 50},
+	{"id": "reroll", "name": "Mutagene Auslage", "desc": "Der Shop im Brutschrank kann neu gewürfelt werden.", "cost": 50},
 	{"id": "recipes", "name": "Evolutionsrezepte", "desc": "Kreuz-Fusionen: zwei verschiedene Teile verschmelzen zu einem neuen Teil.", "cost": 60},
 	{"id": "hp2", "name": "Dicke Membran II", "desc": "+20 Start-Leben", "cost": 70},
 	{"id": "luck1", "name": "Glückliche Gene I", "desc": "Höhere Chance auf seltene Teile.", "cost": 80},
 	{"id": "cap2", "name": "Zellwachstum II", "desc": "+1 Teile-Kapazität", "cost": 90},
-	{"id": "third_exit", "name": "Strömungssinn", "desc": "Nach jedem Raum ein zusätzlicher Ausgang zur Wahl.", "cost": 90},
+	{"id": "third_exit", "name": "Strömungssinn", "desc": "Am Labortisch steht eine zusätzliche Probe zur Wahl.", "cost": 90},
 	{"id": "start_part", "name": "Erbgut", "desc": "Starte jeden Lauf mit einem zufälligen ungewöhnlichen Teil.", "cost": 110},
 	{"id": "start_rarity", "name": "Veredelte Startteile", "desc": "Deine Startteile sind ungewöhnlich.", "cost": 140},
 	{"id": "hp3", "name": "Dicke Membran III", "desc": "+20 Start-Leben", "cost": 150},
@@ -31,7 +31,7 @@ func _ready() -> void:
 
 func default_data() -> Dictionary:
 	return {"dna": 0, "unlocked": [], "upgrades": [], "graveyard": [], "champions": [],
-		"runs": 0, "wins": 0, "best_rooms": 0, "found_boss_parts": []}
+		"runs": 0, "wins": 0, "best_rooms": 0, "found_boss_parts": [], "archetypes": []}
 
 
 func load_data() -> void:
@@ -73,6 +73,11 @@ func buy_upgrade(id: String) -> bool:
 			save_data()
 			return true
 	return false
+
+
+func arch_unlocked(id: String) -> bool:
+	var a: Dictionary = PartDB.ARCHETYPES[id]
+	return bool(a.get("start", false)) or (data.get("archetypes", []) as Array).has(id)
 
 
 func part_unlocked(id: String) -> bool:

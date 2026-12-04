@@ -1,20 +1,22 @@
 class_name Arena
 extends Node2D
-## Ein Raum der Welt: Kampfräume, Bossräume und Evolutionsstationen (Hubs).
-## Nach dem Säubern erscheinen ein Evolutionsknoten und mehrere Ausgänge (Strömungen),
-## zwischen denen der Spieler seinen Weg wählt.
+## Eine Petrischale unter dem Mikroskop: Kampfproben, auffällige Proben (Bosse) und der Brutschrank (Hub).
+## Ist die Probe gesäubert, erscheint ein Evolutionsknoten; mit [Tab] geht es zurück an den Labortisch,
+## wo die nächste Schale gewählt wird.
 
 const TYPE_NAMES := {"combat": "Kampf", "elite": "Elite", "treasure": "Schatzkammer", "mutagen": "Mutagen-Quelle",
-	"boss": "Boss", "hub": "Evolutionsstation"}
+	"boss": "Auffällige Probe", "hub": "Brutschrank", "victory": "Aufstieg"}
 const TYPE_SUBS := {"combat": "Biomasse & Zufallsteile", "elite": "Garantiert seltenes Teil", "treasure": "Zyste mit 2 Teilen",
-	"mutagen": "Ein Teil mutiert aufwärts", "boss": "Einzigartiges Boss-Teil", "hub": "Shop · Wachstum · Volle Heilung"}
+	"mutagen": "Ein Teil mutiert aufwärts", "boss": "Einzigartiges Boss-Teil", "hub": "Shop · Wachstum · Volle Heilung",
+	"victory": "Den Lauf gewinnen"}
 
 var main = null
 var info: Dictionary = {}
 var biome: Dictionary = {}
 var rng := RandomNumberGenerator.new()
-var radius := 1300.0
+var radius := 760.0
 var obstacles: Array = []
+var agar: Array = []
 var cells: Array = []
 var player: Cell = null
 var camera: Camera2D
@@ -45,11 +47,11 @@ func setup(p_main, p_info: Dictionary) -> void:
 	diff = Run.difficulty(info)
 	var typ: String = info["type"]
 	if typ == "hub":
-		radius = 950.0
+		radius = 620.0
 	elif typ == "boss":
-		radius = 1150.0
+		radius = 800.0
 	else:
-		radius = rng.randf_range(1150.0, 1450.0)
+		radius = rng.randf_range(680.0, 820.0)
 	bg = ParallaxField.new()
 	bg.z_index = -20
 	add_child(bg)
@@ -64,9 +66,10 @@ func setup(p_main, p_info: Dictionary) -> void:
 	add_child(fg)
 	fg.setup(biome, true, rng.randi())
 	camera = Camera2D.new()
-	camera.zoom = Vector2(0.95, 0.95)
+	camera.zoom = Vector2(1.0, 1.0)
 	add_child(camera)
 	camera.make_current()
+	_gen_agar()
 	_gen_obstacles(typ)
 	_spawn_player(typ)
 	match typ:
@@ -91,21 +94,30 @@ func setup(p_main, p_info: Dictionary) -> void:
 
 # ------------------------------------------------------------------ Aufbau
 
+func _gen_agar() -> void:
+	var pal: Array = biome["pal"]
+	for i in 14:
+		agar.append({"p": Vector2.from_angle(rng.randf() * TAU) * rng.randf_range(0.0, radius * 0.85),
+			"r": rng.randf_range(80.0, 260.0), "c": pal[rng.randi() % pal.size()]})
+
+
 func _gen_obstacles(typ: String) -> void:
-	var n := 4 if typ == "hub" else rng.randi_range(9, 15)
-	if typ == "boss":
-		n = 5
+	var n := rng.randi_range(3, 6)
+	if typ == "hub":
+		n = 0
+	elif typ == "boss":
+		n = 3
 	var tries := 0
 	while obstacles.size() < n and tries < 200:
 		tries += 1
-		var r: float = rng.randf_range(35.0, 120.0)
-		var pos := Vector2.from_angle(rng.randf() * TAU) * rng.randf_range(300.0, radius - r - 60.0)
+		var r: float = rng.randf_range(30.0, 75.0)
+		var pos := Vector2.from_angle(rng.randf() * TAU) * rng.randf_range(200.0, radius - r - 80.0)
 		var ok := true
 		for o in obstacles:
 			if pos.distance_to(o["pos"]) < r + float(o["r"]) + 90.0:
 				ok = false
 				break
-		if absf(pos.x) < 160.0 and pos.y > 0.0:
+		if absf(pos.x) < 140.0 and pos.y > 0.0:
 			ok = false  # Startbereich freihalten
 		if not ok:
 			continue
@@ -121,7 +133,7 @@ func _spawn_player(typ: String) -> void:
 	player = Cell.new()
 	ents.add_child(player)
 	player.setup(Run.design, 0, self, {"player": true, "hp_bonus": Run.hp_bonus(), "hp": Run.hp, "name": Run.design.cell_name})
-	player.position = Vector2(0, 0) if typ == "hub" else Vector2(0, radius * 0.55)
+	player.position = Vector2(0, 0) if typ == "hub" else Vector2(0, radius * 0.6)
 	player.rotation = -PI / 2.0
 	cells.append(player)
 	camera.position = player.position
@@ -129,7 +141,7 @@ func _spawn_player(typ: String) -> void:
 
 func _random_spawn_pos(min_dist: float) -> Vector2:
 	for i in 40:
-		var pos := Vector2.from_angle(rng.randf() * TAU) * rng.randf_range(100.0, radius - 120.0)
+		var pos := Vector2.from_angle(rng.randf() * TAU) * rng.randf_range(80.0, radius - 90.0)
 		if pos.distance_to(player.position) < min_dist:
 			continue
 		if point_in_obstacle(pos, 60.0):
@@ -156,12 +168,12 @@ func _spawn_enemy(d: CellDesign, pos: Vector2, extra: Dictionary = {}) -> Cell:
 
 
 func _spawn_wave(count_mult: float) -> void:
-	var n := int(round((3.0 + diff * 0.55) * count_mult + rng.randf_range(0.0, 1.5)))
-	n = clampi(n, 2, 16)
+	var n := int(round((2.5 + diff * 0.45) * count_mult + rng.randf_range(0.0, 1.2)))
+	n = clampi(n, 2, 12)
 	if info["type"] == "treasure":
 		n = maxi(2, n / 2)
 	for i in n:
-		var pos := _random_spawn_pos(500.0)
+		var pos := _random_spawn_pos(360.0)
 		var ghost = null
 		if rng.randf() < 0.15:
 			ghost = Meta.pick_ghost(diff, rng)
@@ -178,7 +190,7 @@ func _spawn_wave(count_mult: float) -> void:
 func _spawn_elite() -> void:
 	var d := PartDB.gen_enemy_design(info["biome"], diff + 2.0, rng, 4)
 	var o := _enemy_opts()
-	_spawn_enemy(d, _random_spawn_pos(600.0), {"elite": true, "hp_mult": float(o["hp_mult"]) * 3.0,
+	_spawn_enemy(d, _random_spawn_pos(420.0), {"elite": true, "hp_mult": float(o["hp_mult"]) * 3.0,
 		"dmg_mult": float(o["dmg_mult"]) * 1.3, "scale": 1.3})
 
 
@@ -200,22 +212,21 @@ func _spawn_boss() -> void:
 	boss = _spawn_enemy(d, Vector2(0, -radius * 0.35), {"boss": true, "hp_mult": hpm, "dmg_mult": 0.7 + diff * 0.1,
 		"scale": 1.7, "speed_mult": 0.72, "name": name_txt, "spawn_delay": 1.5})
 	boss.set_meta("champion", champ != null)
-	main.hud.toast("BOSS: %s" % name_txt, Color(1.0, 0.5, 0.4))
+	main.hud.toast("AUFFÄLLIGE PROBE: %s" % name_txt, Color(1.0, 0.5, 0.4))
 
 
 func _setup_hub() -> void:
 	cleared = true
 	Run.hp = -1.0
 	player.hp = player.max_hp
-	main.hud.toast("Evolutionsstation – vollständig regeneriert", Color(0.5, 1.0, 0.8))
+	main.hud.toast("Brutschrank – vollständig regeneriert", Color(0.5, 1.0, 0.8))
 	_add_interactable("evo", Vector2(0, -170), "Evolutionsknoten", "Zelle umbauen & fusionieren", {}, Color(0.4, 1.0, 0.9))
-	var grow := _add_interactable("grow", Vector2(-420, -60), "Zellwachstum", "+1 Kapazität", {}, Color(0.5, 1.0, 0.4))
+	var grow := _add_interactable("grow", Vector2(-380, -60), "Zellwachstum", "+1 Kapazität", {}, Color(0.5, 1.0, 0.4))
 	grow.price = 60 + Run.growth * 45
 	if Meta.has_upgrade("reroll"):
-		var rr := _add_interactable("reroll", Vector2(420, -60), "Neu würfeln", "Auslage tauschen", {}, Color(1.0, 0.7, 0.3))
+		var rr := _add_interactable("reroll", Vector2(380, -60), "Neu würfeln", "Auslage tauschen", {}, Color(1.0, 0.7, 0.3))
 		rr.price = 20
 	_fill_shop()
-	_spawn_exits()
 
 
 func _fill_shop() -> void:
@@ -227,7 +238,7 @@ func _fill_shop() -> void:
 	var seg := int(info["segment"])
 	for i in 4:
 		var inst := PartDB.roll_part(rng, diff + 1.0, Meta.luck(), 0)
-		var pos := Vector2(-270 + i * 180, 170)
+		var pos := Vector2(-270 + i * 180, 190)
 		var it := _add_interactable("shop", pos, PartDB.PARTS[inst["id"]]["name"], "", {"inst": inst}, PartDB.rarity_color(int(inst["rarity"])))
 		it.price = int(round((30.0 + 35.0 * int(inst["rarity"])) * (1.0 + seg * 0.35)))
 		it.sub = "%d Biomasse" % it.price
@@ -248,31 +259,6 @@ func _add_interactable(kind: String, pos: Vector2, title: String, sub: String, d
 	return it
 
 
-func _spawn_exits() -> void:
-	var exits: Array = Run.exits_after(info)
-	var n := exits.size()
-	for k in n:
-		var ex: Dictionary = exits[k]
-		var ang: float = -PI / 2.0 + (k - (n - 1) / 2.0) * 0.55
-		var pos := Vector2.from_angle(ang) * (radius - 150.0)
-		if ex["type"] == "victory":
-			_add_interactable("victory", Vector2(0, -radius * 0.5), "Aufstieg", "Der Urozean liegt dir zu Füßen", ex, Color(1.0, 0.85, 0.4))
-			continue
-		var b: Dictionary = PartDB.BIOMES[ex["biome"]]
-		var title: String = TYPE_NAMES[ex["type"]]
-		if ex["type"] == "boss":
-			title = "BOSS: " + str(b["boss"])
-		var sub: String = TYPE_SUBS[ex["type"]]
-		if ex["biome"] != info["biome"] or info["type"] == "hub":
-			sub = str(b["name"]) + " · " + sub
-		var col: Color = (b["pal"] as Array)[0]
-		if ex["type"] == "boss":
-			col = Color(1.0, 0.35, 0.3)
-		elif ex["type"] == "elite":
-			col = Color(1.0, 0.8, 0.3)
-		_add_interactable("portal", pos, title, sub, ex, col)
-
-
 # ------------------------------------------------------------------ Ablauf
 
 func _process(delta: float) -> void:
@@ -284,6 +270,8 @@ func _process(delta: float) -> void:
 	_check_waves(delta)
 	_check_interact()
 	_boss_logic()
+	if cleared and Input.is_action_just_pressed("next_sample"):
+		main.open_lab_table(Run.exits_after(info))
 
 
 func _physics_process(_delta: float) -> void:
@@ -293,7 +281,7 @@ func _physics_process(_delta: float) -> void:
 func _update_camera(delta: float) -> void:
 	if player != null and is_instance_valid(player) and not player.dead:
 		var look: Vector2 = (get_global_mouse_position() - player.position) * 0.15
-		look = look.limit_length(150.0)
+		look = look.limit_length(130.0)
 		camera.position = camera.position.lerp(player.position + look, 1.0 - exp(-6.0 * delta))
 	shake = maxf(0.0, shake - delta * 25.0)
 	camera.offset = Vector2(randf_range(-1, 1), randf_range(-1, 1)) * shake
@@ -324,15 +312,14 @@ func _on_cleared() -> void:
 	Run.rooms_cleared += 1
 	var typ: String = info["type"]
 	if typ == "boss":
-		main.hud.toast("Boss besiegt!", Color(1.0, 0.85, 0.4))
+		main.hud.toast("Auffällige Probe neutralisiert!", Color(1.0, 0.85, 0.4))
 	else:
-		main.hud.toast("Raum gesäubert! Ein Evolutionsknoten erscheint.", Color(0.5, 1.0, 0.8))
-		_add_interactable("evo", Vector2(0, 0), "Evolutionsknoten", "Einmalig: +25% Heilung", {"heal": true}, Color(0.4, 1.0, 0.9))
+		main.hud.toast("Probe gesäubert! Ein Evolutionsknoten erscheint.", Color(0.5, 1.0, 0.8))
+	_add_interactable("evo", Vector2(0, 0), "Evolutionsknoten", "Einmalig: +25% Heilung", {"heal": true}, Color(0.4, 1.0, 0.9))
 	if typ == "treasure":
 		_add_interactable("chest", Vector2(-160, 80), "Zyste", "2 Teile", {}, Color(1.0, 0.85, 0.3))
 	if typ == "mutagen":
 		_add_interactable("mutagen", Vector2(160, 80), "Mutagen", "Teil-Mutation", {}, Color(0.9, 0.4, 1.0))
-	_spawn_exits()
 
 
 func _check_interact() -> void:
@@ -363,13 +350,6 @@ func _interact(it: Interactable) -> void:
 				it.sub = ""
 				fx.ring(player.position, 120.0, Color(0.5, 2.0, 1.2), 0.6)
 			main.open_editor()
-		"portal":
-			Run.hp = player.hp
-			ended = true
-			main.go_to_room(it.data)
-		"victory":
-			ended = true
-			main.on_victory()
 		"shop":
 			if Run.biomass < it.price:
 				main.hud.toast("Nicht genug Biomasse", Color(1.0, 0.5, 0.4))
@@ -420,14 +400,15 @@ func _boss_logic() -> void:
 		main.hud.toast("%s ruft Verstärkung!" % boss.display_name, Color(1.0, 0.5, 0.4))
 		add_shake(10.0)
 		fx.ring(boss.position, 300.0, Color(2.0, 0.6, 0.5), 0.8)
-		for i in 2 + boss_phase:
-			var pos: Vector2 = boss.position + Vector2.from_angle(rng.randf() * TAU) * 180.0
+		for i in 1 + boss_phase:
+			var pos: Vector2 = boss.position + Vector2.from_angle(rng.randf() * TAU) * 160.0
 			_spawn_enemy(PartDB.gen_enemy_design(info["biome"], diff, rng), pos)
 
 
 func on_design_changed() -> void:
 	if player != null and is_instance_valid(player):
 		player.design = Run.design
+		player.hp_bonus = Run.hp_bonus()
 		player.refresh_stats()
 
 
@@ -437,11 +418,11 @@ func _separate() -> void:
 	var n := cells.size()
 	for i in n:
 		var a: Cell = cells[i]
-		if a.dead or a.spawn_t > 0.0:
+		if a.dead or a.spawn_t > 0.0 or a.engulfed_by != null:
 			continue
 		for j in range(i + 1, n):
 			var b: Cell = cells[j]
-			if b.dead or b.spawn_t > 0.0:
+			if b.dead or b.spawn_t > 0.0 or b.engulfed_by != null:
 				continue
 			var d: Vector2 = b.position - a.position
 			var min_d: float = (a.radius + b.radius) * 0.85
@@ -453,6 +434,8 @@ func _separate() -> void:
 				a.position -= push * mb / (ma + mb)
 				b.position += push * ma / (ma + mb)
 	for c in cells:
+		if c.engulfed_by != null:
+			continue
 		var l: float = c.position.length()
 		var lim: float = radius - c.radius * 0.6
 		if l > lim:
@@ -484,7 +467,7 @@ func point_in_obstacle(p: Vector2, r: float) -> bool:
 func hostiles_of(team: int) -> Array:
 	var out: Array = []
 	for c in cells:
-		if c.team != team and not c.dead and c.spawn_t <= 0.0:
+		if c.team != team and c.targetable():
 			out.append(c)
 	return out
 
@@ -525,14 +508,18 @@ func spawn_projectile(src: Cell, pos: Vector2, dir: Vector2, w: Dictionary) -> v
 	ents.add_child(p)
 
 
+func _count_allies(owner_cell, hosts: bool) -> int:
+	var cnt := 0
+	for c in cells:
+		if c.is_minion and c.minion_owner == owner_cell and c.is_host == hosts:
+			cnt += 1
+	return cnt
+
+
 func spawn_minion(owner_cell, at) -> void:
 	if owner_cell == null or not is_instance_valid(owner_cell) or owner_cell.dead:
 		return
-	var cnt := 0
-	for c in cells:
-		if c.is_minion and c.minion_owner == owner_cell:
-			cnt += 1
-	if cnt >= 4:
+	if _count_allies(owner_cell, false) >= 4:
 		return
 	var c2 := Cell.new()
 	ents.add_child(c2)
@@ -546,6 +533,28 @@ func spawn_minion(owner_cell, at) -> void:
 	fx.ring(c2.position, 30.0, PartDraw.glow(owner_cell.design.color, 1.6), 0.4)
 
 
+## Virus: ein infizierter Gegner erhebt sich als Wirt und kämpft für den Spieler.
+## info: {design, pos, hp_mult, dmg_mult, scale} – vorab kopiert, da die tote Zelle freigegeben wird.
+func spawn_host(hinfo: Dictionary, owner_cell) -> void:
+	if owner_cell == null or not is_instance_valid(owner_cell) or owner_cell.dead or ended:
+		return
+	var cap: int = 3 + int(float(owner_cell.stats["host_cap"]))
+	if _count_allies(owner_cell, true) >= cap:
+		return
+	var d: CellDesign = hinfo["design"]
+	d.color = d.color.lerp(Color(0.8, 0.4, 1.0), 0.6)
+	var pct: float = 1.0 + float(owner_cell.stats["host_pct"]) / 100.0
+	var c2 := Cell.new()
+	ents.add_child(c2)
+	c2.setup(d, 0, self, {"minion": true, "host": true, "hp_mult": float(hinfo["hp_mult"]) * 0.6 * pct,
+		"dmg_mult": float(hinfo["dmg_mult"]) * pct, "lifetime": 20.0, "scale": float(hinfo["scale"]) * 0.9,
+		"speed_mult": 0.9, "spawn_delay": 0.4, "name": "Wirt"})
+	c2.minion_owner = owner_cell
+	c2.position = hinfo["pos"]
+	cells.append(c2)
+	fx.ring(c2.position, 50.0, Color(1.6, 0.6, 2.2), 0.5)
+
+
 func explosion(pos: Vector2, rad: float, dmg: float, src_team: int, src) -> void:
 	fx.ring(pos, rad, Color(2.0, 1.3, 0.4), 0.45)
 	fx.sparks(pos, Color(1.0, 0.7, 0.2), 14)
@@ -553,7 +562,7 @@ func explosion(pos: Vector2, rad: float, dmg: float, src_team: int, src) -> void
 	for h in hostiles_of(src_team):
 		if h.global_position.distance_to(pos) < rad + h.radius:
 			if src != null and is_instance_valid(src) and not src.dead:
-				src.deal(h, dmg, {"knock": (h.global_position - pos).normalized() * 250.0})
+				src.deal(h, dmg, {"knock": (h.global_position - pos).normalized() * 250.0, "kind": "area"})
 			else:
 				h.take_damage(dmg, null, false, false)
 
@@ -570,6 +579,10 @@ func on_cell_died(c: Cell, killer) -> void:
 	if c.team == 1 and not c.is_minion:
 		Run.kills += 1
 		_drops(c)
+		if c.infect_owner != null and is_instance_valid(c.infect_owner) and not c.is_boss:
+			var hinfo := {"design": c.design.copy(), "pos": c.global_position, "hp_mult": c.hp_mult,
+				"dmg_mult": c.dmg_mult, "scale": c.scale.x}
+			call_deferred("spawn_host", hinfo, c.infect_owner)
 	if is_instance_valid(killer) and killer is Cell and not killer.dead:
 		var k: Cell = killer
 		if float(k.stats["kill_heal"]) > 0.0:
@@ -614,19 +627,23 @@ func _drops(c: Cell) -> void:
 		_spawn_pickup("dna", pos, rng.randi_range(1, 3) + int(diff * 0.3))
 	if rng.randf() < 0.05:
 		_spawn_pickup("heal", pos, 1)
+	if Run.arch == "bakterie" and (rng.randf() < 0.14 or c.is_elite):
+		_spawn_pickup("plasmid", pos, 1)
 	var chance: float = 0.06 + Meta.luck() * 0.02
 	if c.is_elite:
 		_spawn_part_pickup(PartDB.roll_part(rng, diff + 2.0, Meta.luck(), 2), pos)
 	elif c.is_ghost and rng.randf() < 0.5:
-		# Ahnen lassen eines ihrer eigenen Teile fallen
+		# Ahnen lassen eines ihrer eigenen Teile fallen (sofern es zum Archetyp passt)
 		var parts: Array = c.design.parts
+		var inst: Dictionary = {}
 		if parts.size() > 1:
 			var src: Dictionary = parts[rng.randi_range(1, parts.size() - 1)]["inst"]
-			var inst := PartDB.make_inst(src["id"], int(src["rarity"]))
-			inst["mods"] = (src["mods"] as Array).duplicate(true)
-			if int(PartDB.PARTS[src["id"]]["unlock"]) == -3:
-				inst = PartDB.roll_part(rng, diff, Meta.luck(), 1)
-			_spawn_part_pickup(inst, pos)
+			if int(PartDB.PARTS[src["id"]]["unlock"]) != -3 and PartDB.part_fits_arch(src["id"], Run.arch):
+				inst = PartDB.make_inst(src["id"], int(src["rarity"]))
+				inst["mods"] = (src["mods"] as Array).duplicate(true)
+		if inst.is_empty():
+			inst = PartDB.roll_part(rng, diff, Meta.luck(), 1)
+		_spawn_part_pickup(inst, pos)
 	elif rng.randf() < chance:
 		_spawn_part_pickup(PartDB.roll_part(rng, diff, Meta.luck(), 0), pos)
 
@@ -637,11 +654,15 @@ func _boss_drops(c: Cell) -> void:
 		_spawn_pickup("bio", pos, 2 + int(diff * 0.4))
 	for i in 6:
 		_spawn_pickup("dna", pos, 3 + int(diff * 0.4))
-	var inst: Dictionary
+	var inst: Dictionary = {}
 	if c.get_meta("champion", false):
 		var parts: Array = c.design.parts
-		var src: Dictionary = parts[rng.randi_range(1, parts.size() - 1)]["inst"] if parts.size() > 1 else PartDB.roll_part(rng, diff, 0.0, 3)
-		inst = PartDB.make_inst(src["id"], maxi(3, int(src["rarity"])), rng)
+		if parts.size() > 1:
+			var src: Dictionary = parts[rng.randi_range(1, parts.size() - 1)]["inst"]
+			if PartDB.part_fits_arch(src["id"], Run.arch):
+				inst = PartDB.make_inst(src["id"], maxi(3, int(src["rarity"])), rng)
+		if inst.is_empty():
+			inst = PartDB.roll_part(rng, diff, Meta.luck(), 3)
 	else:
 		var r: int = PartDB.roll_rarity(rng, diff, Meta.luck(), 2 if int(info["segment"]) == 0 else 3)
 		inst = PartDB.make_inst(biome["boss_part"], r, rng)
@@ -660,6 +681,10 @@ func collect(p: Pickup) -> void:
 		"heal":
 			player.heal(player.max_hp * 0.15)
 			fx.text(p.position, "+Leben", Color(1.6, 0.5, 0.6), 14)
+		"plasmid":
+			main.hud.toast(Run.apply_plasmid(), Color(0.5, 1.0, 0.9))
+			player.refresh_stats()
+			fx.ring(p.position, 50.0, Color(0.6, 2.0, 1.8), 0.4)
 		"part":
 			Run.inventory.append(p.inst)
 			main.hud.toast("Neues Teil: " + PartDB.inst_title(p.inst), PartDB.rarity_color(int(p.inst["rarity"])))
@@ -668,20 +693,30 @@ func collect(p: Pickup) -> void:
 	p.queue_free()
 
 
-# ------------------------------------------------------------------ Zeichnen
+# ------------------------------------------------------------------ Zeichnen (Petrischale)
 
 func _draw() -> void:
+	# Nährboden
+	for a in agar:
+		var c: Color = a["c"]
+		var ar: float = a["r"]
+		for k in 3:
+			draw_circle(a["p"], ar * (1.0 - k * 0.3), Color(c.r, c.g, c.b, 0.025))
+	# Außerhalb der Schale: dunkler Labortisch
+	draw_arc(Vector2.ZERO, radius + 1000.0, 0, TAU, 160, Color(0.015, 0.02, 0.03), 1900.0)
+	# Glasrand der Petrischale
 	var wc: Color = biome["wall"]
-	draw_arc(Vector2.ZERO, radius + 900.0, 0, TAU, 160, Color(wc.r * 0.2, wc.g * 0.2, wc.b * 0.2), 1800.0)
-	var pts := PackedVector2Array()
-	for i in 161:
-		var a: float = TAU * i / 160.0
-		pts.append(Vector2.from_angle(a) * (radius + 14.0 + sin(a * 9.0 + t) * 9.0 + sin(a * 23.0 - t * 1.7) * 4.0))
-	draw_polyline(pts, wc.darkened(0.3), 46.0, true)
-	draw_polyline(pts, PartDraw.glow(wc.lightened(0.3), 1.5), 3.0, true)
+	draw_arc(Vector2.ZERO, radius + 22.0, 0, TAU, 160, Color(0.75, 0.88, 0.95, 0.10), 40.0, true)
+	draw_arc(Vector2.ZERO, radius + 2.0, 0, TAU, 160, PartDraw.glow(wc.lightened(0.3), 1.4), 2.5, true)
+	draw_arc(Vector2.ZERO, radius + 42.0, 0, TAU, 160, Color(0.85, 0.95, 1.0, 0.35), 2.0, true)
+	draw_arc(Vector2.ZERO, radius + 30.0, PI * 1.08, PI * 1.42, 40, Color(1.6, 1.7, 1.8, 0.5), 5.0, true)
+	draw_arc(Vector2.ZERO, radius + 30.0, PI * 0.12, PI * 0.22, 20, Color(1.4, 1.5, 1.6, 0.35), 3.0, true)
+	# Meniskus: Leuchten am inneren Rand
+	for k in 4:
+		draw_arc(Vector2.ZERO, radius - 4.0 - k * 7.0, 0, TAU, 120, Color(wc.r, wc.g, wc.b, 0.07 - k * 0.015), 7.0, true)
 	for o in obstacles:
 		var op: Vector2 = o["pos"]
-		var c: Color = o["c"]
+		var c2: Color = o["c"]
 		var src: PackedVector2Array = o["pts"]
 		var sh := PackedVector2Array()
 		var body := PackedVector2Array()
@@ -693,6 +728,6 @@ func _draw() -> void:
 			body.append(op + q)
 			hl.append(op + q * 0.55 + Vector2(-r * 0.15, -r * 0.2))
 		draw_colored_polygon(sh, Color(0, 0, 0, 0.35))
-		draw_colored_polygon(body, c)
-		draw_colored_polygon(hl, c.lightened(0.18))
-		draw_polyline(PartDraw.closed(body), PartDraw.glow(c.lightened(0.45), 1.2), 2.0, true)
+		draw_colored_polygon(body, c2)
+		draw_colored_polygon(hl, c2.lightened(0.18))
+		draw_polyline(PartDraw.closed(body), PartDraw.glow(c2.lightened(0.45), 1.2), 2.0, true)

@@ -45,9 +45,53 @@ func _text(pos: Vector2, s: String, size: int, col: Color, center: bool = false)
 	draw_string(font, p, s, HORIZONTAL_ALIGNMENT_LEFT, -1, size, col)
 
 
+func _draw_vignette() -> void:
+	# Blick durchs Okular: weicher, runder Rand
+	var c := size * 0.5
+	var r0: float = size.length() * 0.40
+	var steps := 18
+	var step_w: float = size.length() * 0.012
+	for i in steps:
+		var k: float = float(i) / float(steps - 1)
+		draw_arc(c, r0 + i * step_w, 0, TAU, 96, Color(0.0, 0.01, 0.02, 0.05 + k * 0.06), step_w + 1.0)
+	draw_arc(c, r0 + steps * step_w + size.length() * 0.25, 0, TAU, 96, Color(0.0, 0.01, 0.02, 0.92), size.length() * 0.5)
+	draw_arc(c, r0 - 2.0, 0, TAU, 96, Color(0.6, 0.9, 1.0, 0.04), 2.0, true)
+
+
+func _draw_arch_info(p, y: float) -> void:
+	match Run.arch:
+		"bakterie":
+			var parts: Array = []
+			var names := {"contact": "Nahkampf", "proj": "Projektile", "poison": "Gift", "area": "Flächen"}
+			for k in p.resist:
+				if float(p.resist[k]) >= 1.0:
+					parts.append("%s %d%%" % [names[k], int(p.resist[k])])
+			_text(Vector2(24, y), "Resistenz: " + (", ".join(PackedStringArray(parts)) if not parts.is_empty() else "–"), 15, Color(0.5, 1.0, 0.8))
+		"amoebe":
+			var txt := "Phagozytose bereit (< %d%% Leben)" % int(p.engulf_threshold() * 100.0)
+			var col := Color(1.0, 0.75, 0.5)
+			if p.engulf_target != null:
+				txt = "Verdaue …"
+			elif p.engulf_cd > 0.0:
+				txt = "Phagozytose: %.1f s" % p.engulf_cd
+				col = Color(0.6, 0.55, 0.5)
+			_text(Vector2(24, y), txt + "  ·  Wachstum +%d Leben" % int(Run.growth_hp), 15, col)
+			var yy := y + 20.0
+			for tw in p.temp_weapons:
+				_text(Vector2(24, yy), "Verdaut: %s (%d s)" % [PartDB.PARTS[tw["id"]]["name"], int(ceil(float(tw["_exp"])))], 14, Color(1.0, 0.65, 0.4))
+				yy += 18.0
+		"virus":
+			var hosts := 0
+			for c in arena.cells:
+				if c.is_host:
+					hosts += 1
+			_text(Vector2(24, y), "Wirte: %d / %d" % [hosts, 3 + int(float(p.stats["host_cap"]))], 15, Color(0.85, 0.6, 1.0))
+
+
 func _draw() -> void:
 	if arena == null or not is_instance_valid(arena):
 		return
+	_draw_vignette()
 	var p = arena.player
 	var vs := size
 	if p != null and is_instance_valid(p):
@@ -57,19 +101,21 @@ func _draw() -> void:
 		_text(Vector2(296, 68), "Sprint" if dash_ready else "Sprint …", 13, Color(0.6, 0.9, 1.0) if dash_ready else Color(0.5, 0.5, 0.6))
 	_text(Vector2(24, 100), "Biomasse: %d" % Run.biomass, 18, Color(0.5, 1.0, 0.5))
 	_text(Vector2(24, 124), "DNA: %d" % Run.dna, 18, Color(0.55, 0.8, 1.0))
-	_text(Vector2(24, 148), "Teile: %d / %d" % [Run.design.count_parts(), Run.capacity()], 16, Color(0.85, 0.85, 0.95))
+	_text(Vector2(24, 148), "%s · Teile: %d / %d" % [Run.arch_def()["name"], Run.design.count_parts(), Run.capacity()], 16, Color(0.85, 0.85, 0.95))
+	if p != null and is_instance_valid(p):
+		_draw_arch_info(p, 172.0)
 	if Run.inventory.size() > 0:
 		var a: float = 0.6 + sin(t * 4.0) * 0.4
-		_text(Vector2(24, 172), "Inventar: %d Teil(e) – am Evolutionsknoten anbauen!" % Run.inventory.size(), 15, Color(1.0, 0.85, 0.4, a))
+		_text(Vector2(24, 250), "Inventar: %d Teil(e) – am Evolutionsknoten anbauen!" % Run.inventory.size(), 15, Color(1.0, 0.85, 0.4, a))
 	# Ort
 	var info: Dictionary = arena.info
 	var b: Dictionary = arena.biome
-	var where: String = str(b["name"])
+	var where: String = str(b.get("medium", b["name"]))
 	match info["type"]:
 		"hub":
-			where += " · Evolutionsstation"
+			where = "Brutschrank"
 		"boss":
-			where += " · Boss"
+			where += " · Auffällige Probe"
 		_:
 			where += " · Raum %d/%d · %s" % [int(info["room_index"]) + 1, Run.rooms_in_seg(int(info["segment"])), Arena.TYPE_NAMES[info["type"]]]
 	_text(Vector2(vs.x * 0.5, 34), where, 20, Color(0.85, 0.95, 1.0), true)
@@ -85,6 +131,9 @@ func _draw() -> void:
 		var bw: float = minf(700.0, vs.x * 0.6)
 		_bar(Vector2((vs.x - bw) * 0.5, vs.y - 70), Vector2(bw, 18), boss.hp / boss.max_hp, Color(1.0, 0.35, 0.2))
 		_text(Vector2(vs.x * 0.5, vs.y - 78), boss.display_name, 20, Color(1.0, 0.75, 0.5), true)
+	if arena.cleared and not arena.ended and arena.prompt == "":
+		var pa: float = 0.65 + sin(t * 3.0) * 0.35
+		_text(Vector2(vs.x * 0.5, vs.y - 110), "Probe abgeschlossen  ·  [Tab] Nächste Probe unters Mikroskop", 22, Color(0.6, 1.0, 0.9, pa), true)
 	# Interaktion
 	if arena.prompt != "":
 		_text(Vector2(vs.x * 0.5, vs.y - 140), arena.prompt, 20, Color(1.0, 1.0, 0.8), true)
@@ -97,4 +146,4 @@ func _draw() -> void:
 		var c: Color = it["c"]
 		c.a = clampf(float(it["life"]), 0.0, 1.0)
 		_text(Vector2(vs.x - 24 - 420, 100 + i * 26), it["text"], 17, c)
-	_text(Vector2(24, vs.y - 20), "WASD bewegen · Maus zielen/drehen · LMT Primärwaffen · RMT Puls · Leertaste Sprint · E interagieren · Esc Pause", 13, Color(0.6, 0.7, 0.8, 0.8))
+	_text(Vector2(24, vs.y - 20), "WASD bewegen · Maus zielen/drehen · LMT Primärwaffen · RMT Puls · Leertaste Sprint (kurz unverwundbar) · E interagieren · Tab nächste Probe · Esc Pause", 13, Color(0.6, 0.7, 0.8, 0.8))

@@ -1,5 +1,5 @@
 extends Node
-## Hauptsteuerung: Menüs, Genlabor (Metaprogression), Ahnenarchiv, Lauf-Ablauf, Pause.
+## Hauptsteuerung: Menüs, Laborjournal (Metaprogression), Kryo-Archiv, Lauf-Ablauf, Pause.
 
 var ui_layer: CanvasLayer
 var hud_layer: CanvasLayer
@@ -11,6 +11,9 @@ var backdrop_cam: Camera2D = null
 var pause_box: Control = null
 var ui_theme: Theme
 var t := 0.0
+var fade: ColorRect
+var lab: LabTable = null
+var transitioning := false
 
 
 func _ready() -> void:
@@ -28,6 +31,14 @@ func _ready() -> void:
 	ui_layer = CanvasLayer.new()
 	ui_layer.layer = 10
 	add_child(ui_layer)
+	var fade_layer := CanvasLayer.new()
+	fade_layer.layer = 50
+	add_child(fade_layer)
+	fade = ColorRect.new()
+	fade.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	fade.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	fade.color = Color(0.01, 0.02, 0.03, 0.0)
+	fade_layer.add_child(fade)
 	show_main_menu()
 
 
@@ -57,6 +68,7 @@ func _setup_input() -> void:
 	_add_key("move_right", [KEY_D, KEY_RIGHT])
 	_add_key("dash", [KEY_SPACE, KEY_SHIFT])
 	_add_key("interact", [KEY_E, KEY_F])
+	_add_key("next_sample", [KEY_TAB])
 	_add_key("pause", [KEY_ESCAPE])
 	_add_mouse("primary", MOUSE_BUTTON_LEFT)
 	_add_mouse("secondary", MOUSE_BUTTON_RIGHT)
@@ -119,7 +131,7 @@ func _make_theme() -> Theme:
 
 
 func _unhandled_input(event: InputEvent) -> void:
-	if event.is_action_pressed("pause") and arena != null and editor == null and not arena.ended:
+	if event.is_action_pressed("pause") and arena != null and editor == null and not arena.ended and not transitioning:
 		if pause_box == null:
 			_show_pause()
 		else:
@@ -140,6 +152,7 @@ func _clear_ui() -> void:
 		c.queue_free()
 	editor = null
 	pause_box = null
+	lab = null
 
 
 func _root() -> Control:
@@ -227,11 +240,11 @@ func show_main_menu() -> void:
 	_label(vb, "Ein Zell-Roguelike der Evolution", 20, Color(0.7, 0.85, 1.0))
 	var d: Dictionary = Meta.data
 	_label(vb, "DNA: %d   ·   Läufe: %d   ·   Siege: %d" % [Meta.dna(), int(d["runs"]), int(d["wins"])], 17, Color(0.6, 0.85, 1.0))
-	_label(vb, "Ahnenarchiv: %d gefallene Zellen · %d Champions" % [(d["graveyard"] as Array).size(), (d["champions"] as Array).size()], 15, Color(0.75, 0.65, 1.0))
+	_label(vb, "Kryo-Archiv: %d gefallene Zellen · %d Champions" % [(d["graveyard"] as Array).size(), (d["champions"] as Array).size()], 15, Color(0.75, 0.65, 1.0))
 	vb.add_child(HSeparator.new())
 	_btn(vb, "Neuer Lauf", show_start_select, 56.0)
-	_btn(vb, "Genlabor  (Metaprogression)", show_genlab)
-	_btn(vb, "Ahnenarchiv", show_archive)
+	_btn(vb, "Laborjournal  (Metaprogression)", show_genlab)
+	_btn(vb, "Kryo-Archiv  (Ahnen & Champions)", show_archive)
 	_btn(vb, "Beenden", func(): get_tree().quit())
 
 
@@ -242,36 +255,72 @@ func show_start_select() -> void:
 	cc.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	root.add_child(cc)
 	var outer := VBoxContainer.new()
-	outer.add_theme_constant_override("separation", 18)
+	outer.add_theme_constant_override("separation", 14)
 	cc.add_child(outer)
-	_label(outer, "Wähle deinen Ursprung", 40, Color(0.45, 1.0, 0.9))
+	_label(outer, "Wähle deinen Mikroorganismus", 38, Color(0.45, 1.0, 0.9))
 	var hb := HBoxContainer.new()
-	hb.add_theme_constant_override("separation", 20)
+	hb.add_theme_constant_override("separation", 18)
 	outer.add_child(hb)
-	for sid in Run.STARTS:
-		var st: Dictionary = Run.STARTS[sid]
-		var panel := PanelContainer.new()
-		panel.custom_minimum_size = Vector2(320, 0)
-		hb.add_child(panel)
-		var vb := VBoxContainer.new()
-		vb.add_theme_constant_override("separation", 10)
-		panel.add_child(vb)
-		var pv := CellPreview.new()
-		pv.custom_minimum_size = Vector2(280, 220)
-		var d := CellDesign.new()
-		d.init_nucleus()
-		d.color = st["color"]
-		for p in st["parts"]:
-			d.add_part(PartDB.make_inst(p[0], 0), p[1], p[2], p[3])
-		pv.design = d
-		vb.add_child(pv)
-		_label(vb, st["name"], 28, st["color"])
-		var desc := _label(vb, st["desc"], 16, Color(0.75, 0.85, 0.95))
-		desc.custom_minimum_size = Vector2(280, 60)
-		_btn(vb, "Wählen", start_run.bind(sid))
+	var locked_row := HBoxContainer.new()
+	locked_row.add_theme_constant_override("separation", 14)
+	locked_row.alignment = BoxContainer.ALIGNMENT_CENTER
+	for aid in PartDB.ARCH_ORDER:
+		var a: Dictionary = PartDB.ARCHETYPES[aid]
+		var playable: bool = bool(a.get("playable", false)) and Meta.arch_unlocked(aid)
+		if playable:
+			_arch_card(hb, aid, a)
+		else:
+			_locked_card(locked_row, a)
+	if locked_row.get_child_count() > 0:
+		_label(outer, "Noch unentdeckt", 20, Color(0.6, 0.65, 0.75))
+		outer.add_child(locked_row)
 	var back := _btn(outer, "Zurück", show_main_menu)
 	back.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
 	back.custom_minimum_size = Vector2(220, 44)
+
+
+func _arch_card(parent: Control, aid: String, a: Dictionary) -> void:
+	var panel := PanelContainer.new()
+	panel.custom_minimum_size = Vector2(360, 0)
+	parent.add_child(panel)
+	var vb := VBoxContainer.new()
+	vb.add_theme_constant_override("separation", 8)
+	panel.add_child(vb)
+	var pv := CellPreview.new()
+	pv.custom_minimum_size = Vector2(320, 190)
+	pv.design = Run.build_start_design(aid, 0, RandomNumberGenerator.new())
+	vb.add_child(pv)
+	_label(vb, a["name"], 30, a["color"])
+	_label(vb, a["role"], 16, Color(1.0, 0.85, 0.5))
+	_label(vb, a["desc"], 15, Color(0.75, 0.85, 0.95))
+	var mech := _label(vb, a["mech"], 13, Color(0.65, 0.95, 0.8))
+	mech.custom_minimum_size = Vector2(330, 0)
+	var ed := _label(vb, "Editor: " + str(a["edit"]), 13, Color(0.8, 0.7, 1.0))
+	ed.custom_minimum_size = Vector2(330, 0)
+	_btn(vb, "Wählen", start_run.bind(aid))
+
+
+func _locked_card(parent: Control, a: Dictionary) -> void:
+	var panel := PanelContainer.new()
+	panel.custom_minimum_size = Vector2(220, 0)
+	panel.modulate = Color(0.75, 0.75, 0.8, 0.85)
+	parent.add_child(panel)
+	var vb := VBoxContainer.new()
+	panel.add_child(vb)
+	var pv := CellPreview.new()
+	pv.custom_minimum_size = Vector2(190, 90)
+	var d := CellDesign.new()
+	d.arch = ""
+	d.look = str(a.get("style", "round"))
+	d.init_nucleus()
+	d.color = Color(0.25, 0.27, 0.32)
+	d.wobble = 0.0 if d.look == "capsid" else 1.0
+	pv.design = d
+	vb.add_child(pv)
+	_label(vb, "??? · " + str(a["name"]), 18, Color(0.7, 0.72, 0.8))
+	_label(vb, a["role"], 13, Color(0.6, 0.6, 0.68))
+	var hint := _label(vb, "In Entwicklung\nFreischaltung: " + str(a.get("hint", "")), 12, Color(0.55, 0.58, 0.66))
+	hint.custom_minimum_size = Vector2(200, 0)
 
 
 func show_genlab() -> void:
@@ -286,7 +335,7 @@ func show_genlab() -> void:
 	var outer := VBoxContainer.new()
 	outer.add_theme_constant_override("separation", 12)
 	panel.add_child(outer)
-	_label(outer, "GENLABOR", 40, Color(0.45, 1.0, 0.9))
+	_label(outer, "LABORJOURNAL", 40, Color(0.45, 1.0, 0.9))
 	_label(outer, "DNA: %d  –  dauerhafte Verbesserungen für alle zukünftigen Läufe" % Meta.dna(), 18, Color(0.55, 0.8, 1.0))
 	var hb := HBoxContainer.new()
 	hb.size_flags_vertical = Control.SIZE_EXPAND_FILL
@@ -308,7 +357,10 @@ func show_genlab() -> void:
 		var cost := int(def["unlock"])
 		if cost <= 0:
 			continue
-		_shop_row(col2, def["name"], def["desc"], cost, Meta.part_unlocked(id), func():
+		var pdesc: String = def["desc"]
+		if def.has("arch"):
+			pdesc = "[%s] %s" % [PartDB.arch_label(id), pdesc]
+		_shop_row(col2, def["name"], pdesc, cost, Meta.part_unlocked(id), func():
 			if Meta.buy_part(id):
 				show_genlab())
 	var info := "Evolutionsteile entstehen nur durch Fusion. Boss-Teile erbeutest du ausschließlich von ihren Bossen."
@@ -369,7 +421,7 @@ func show_archive() -> void:
 	var outer := VBoxContainer.new()
 	outer.add_theme_constant_override("separation", 12)
 	panel.add_child(outer)
-	_label(outer, "AHNENARCHIV", 40, Color(0.8, 0.6, 1.0))
+	_label(outer, "KRYO-ARCHIV", 40, Color(0.8, 0.6, 1.0))
 	_label(outer, "Gescheiterte Zellen kehren als Gegner zurück. Siegreiche Zellen werden zu Champions – und damit zu Bossen.", 16, Color(0.7, 0.75, 0.9))
 	var sc := ScrollContainer.new()
 	sc.size_flags_vertical = Control.SIZE_EXPAND_FILL
@@ -406,6 +458,7 @@ func start_run(sid: String) -> void:
 	Run.new_run(sid)
 	_clear_ui()
 	_remove_backdrop()
+	fade.color.a = 1.0
 	_enter_room(Run.current)
 
 
@@ -419,10 +472,49 @@ func _enter_room(info: Dictionary) -> void:
 	hud.arena = arena
 	hud.visible = true
 	arena.setup(self, info)
+	# Hineinzoomen: das Mikroskop wird scharfgestellt
+	arena.camera.zoom = Vector2(2.6, 2.6)
+	var tw := create_tween()
+	tw.set_parallel(true)
+	tw.tween_property(arena.camera, "zoom", Vector2(1.0, 1.0), 0.9).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
+	tw.tween_property(fade, "color:a", 0.0, 0.6)
 
 
-func go_to_room(info: Dictionary) -> void:
-	call_deferred("_enter_room", info)
+## Zurück an den Labortisch: herauszoomen, dann die nächsten Proben zeigen.
+func open_lab_table(exits: Array) -> void:
+	if transitioning or arena == null:
+		return
+	transitioning = true
+	if arena.player != null and is_instance_valid(arena.player):
+		Run.hp = arena.player.hp
+	arena.ended = true
+	var tw := create_tween()
+	tw.set_parallel(true)
+	tw.tween_property(arena.camera, "zoom", Vector2(0.3, 0.3), 0.7).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_IN)
+	tw.tween_property(fade, "color:a", 1.0, 0.7)
+	tw.chain().tween_callback(_show_lab.bind(exits))
+
+
+func _show_lab(exits: Array) -> void:
+	_end_arena()
+	_clear_ui()
+	lab = LabTable.new()
+	lab.theme = ui_theme
+	ui_layer.add_child(lab)
+	lab.setup(self, exits)
+	var tw := create_tween()
+	tw.tween_property(fade, "color:a", 0.0, 0.45)
+	transitioning = false
+
+
+func on_sample_chosen(info: Dictionary) -> void:
+	if info["type"] == "victory":
+		on_victory()
+		return
+	var bgc: Color = PartDB.BIOMES[info["biome"]]["bg"]
+	fade.color = Color(bgc.r, bgc.g, bgc.b, 1.0)
+	_clear_ui()
+	_enter_room(info)
 
 
 func open_editor() -> void:
@@ -486,6 +578,7 @@ func on_victory() -> void:
 func _show_end(victory: bool, design: CellDesign, dna: int) -> void:
 	_end_arena()
 	_clear_ui()
+	fade.color = Color(0.01, 0.02, 0.03, 0.0)
 	_show_backdrop("kern" if victory else "blut")
 	var root := _root()
 	var vb := _center_panel(root, 620.0)
@@ -496,11 +589,11 @@ func _show_end(victory: bool, design: CellDesign, dna: int) -> void:
 	vb.add_child(pv)
 	_label(vb, design.cell_name, 24, design.color)
 	_label(vb, "Räume: %d   ·   Kills: %d   ·   Teile: %d" % [Run.rooms_cleared, Run.kills, design.count_parts()], 18)
-	_label(vb, "+%d DNA ins Genlabor übertragen (gesamt: %d)" % [dna, Meta.dna()], 18, Color(0.55, 0.8, 1.0))
+	_label(vb, "+%d DNA ins Laborjournal übertragen (gesamt: %d)" % [dna, Meta.dna()], 18, Color(0.55, 0.8, 1.0))
 	if victory:
 		_label(vb, "Deine Zelle ist jetzt ein Champion und wird künftigen Zellen als Boss begegnen.", 16, Color(1.0, 0.85, 0.5))
 	else:
-		_label(vb, "Deine Zelle wurde ins Ahnenarchiv aufgenommen. Sie wird dir als Gegner wieder begegnen …", 16, Color(0.8, 0.65, 1.0))
+		_label(vb, "Deine Zelle wurde im Kryo-Archiv eingefroren. Sie wird dir als Gegner wieder begegnen …", 16, Color(0.8, 0.65, 1.0))
 	_btn(vb, "Neuer Lauf", show_start_select, 52.0)
-	_btn(vb, "Genlabor", show_genlab)
+	_btn(vb, "Laborjournal", show_genlab)
 	_btn(vb, "Hauptmenü", show_main_menu)

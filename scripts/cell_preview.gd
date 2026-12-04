@@ -1,6 +1,6 @@
 class_name CellPreview
 extends Control
-## Zeigt eine Zelle als animierte Vorschau (Startauswahl, Ahnenarchiv, Endbildschirm).
+## Zeigt eine Zelle als animierte Vorschau (Startauswahl, Kryo-Archiv, Endbildschirm).
 
 var design: CellDesign
 var t := 0.0

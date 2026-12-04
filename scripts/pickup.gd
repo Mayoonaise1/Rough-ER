@@ -40,6 +40,9 @@ func _draw() -> void:
 				var x: float = sin(t * 5.0 + i * 0.9) * 5.0
 				draw_line(Vector2(-x, y + bob), Vector2(x, y + bob), Color(0.5, 0.8, 1.8), 1.5, true)
 				draw_circle(Vector2(x, y + bob), 1.8, Color(0.6, 1.0, 2.0))
+		"plasmid":
+			draw_arc(Vector2(0, bob), 8.0, t * 2.0, t * 2.0 + TAU * 0.85, 18, Color(0.5, 1.8, 1.6), 2.5, true)
+			draw_arc(Vector2(0, bob), 4.0, -t * 3.0, -t * 3.0 + TAU * 0.7, 12, Color(1.6, 1.8, 0.6), 1.5, true)
 		"heal":
 			draw_circle(Vector2(0, bob), 8.0, Color(1.0, 0.3, 0.4, 0.5))
 			draw_rect(Rect2(-5, -1.5 + bob, 10, 3), Color(2, 1.6, 1.6))

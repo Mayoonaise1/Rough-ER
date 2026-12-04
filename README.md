@@ -32,8 +32,9 @@ Engine: **Godot 4.3+** (GDScript), Ziel: **Windows-Anwendung (.exe)**.
 | Maus | Zelle dreht sich zur Maus (Vorne = Zielrichtung) |
 | Linke Maustaste | Primärwaffen (Kiefer, Klauen, Schützen) |
 | Rechte Maustaste / Q | Puls-Organe (z. B. Elektrozyt) |
-| Leertaste / Shift | Sprint (Düsen sprinten in ihre Schubrichtung) |
-| E / F | Interagieren (Evolutionsknoten, Ausgänge, Shop) |
+| Leertaste / Shift | Sprint, kurz unverwundbar (Düsen sprinten in ihre Schubrichtung) |
+| E / F | Interagieren (Evolutionsknoten, Shop) |
+| Tab | Nach gesäuberter Probe: zurück an den Labortisch, nächste Probe wählen |
 | Esc | Pause |
 
 **Editor:** LMT platzieren bzw. Teil aufnehmen · RMT entfernen · R/Mausrad drehen · S Symmetrie umschalten
@@ -42,11 +43,22 @@ Engine: **Godot 4.3+** (GDScript), Ziel: **Windows-Anwendung (.exe)**.
 
 ## Was im Prototyp schon funktioniert
 
+- **Archetypen statt Startzellen:** Du wählst einen Mikroorganismus. Er bestimmt Spielstil, Optik, Bau-Regel im Editor und Teilepool.
+
+  | Archetyp | Spielstil | Kernmechanik | Editor |
+  |---|---|---|---|
+  | **Bakterie** | Fernkampf, Gift, Anpassung | Gentransfer: Plasmide geben angebauten Teilen neue Mutationen. Resistenz: wiederholter Schaden einer Sorte wird pro Raum schwächer. | Stäbchenform, Raster mit Spiegelsymmetrie |
+  | **Amöbe** | Nahkampf, Tank, Wachstum | Phagozytose: geschwächte oder kleine Gegner werden bei Berührung verschlungen, heilen, lassen dich dauerhaft wachsen und geben dir 12 s ihre Waffe. | Formlos: Organellen schweben frei |
+  | **Virus** | Beschwörer | Infektion: infizierte Gegner nehmen mehr Schaden und kämpfen nach dem Tod als Wirte für dich. | Kapsid: jedes Teil wird dreifach radialsymmetrisch kopiert |
+
+  Phage, Pilz, Nanobot und Parasit sind als „unentdeckt“ angekündigt und folgen später.
+- **Faire Kämpfe:** Gegner holen vor jedem Angriff sichtbar aus (roter Rand, Warnfläche). Stacheln von Gegnern sind nur während eines angekündigten Sturmangriffs gefährlich. Nahkampftreffer lassen Gegner taumeln und unterbrechen ihr Ausholen. Sprint und erlittene Treffer geben kurze Unverwundbarkeit.
+- **Petrischale & Mikroskop:** Jeder Raum ist eine kleine Petrischale unter dem Okular. Nach dem Säubern zoomt die Kamera heraus, und am **Labortisch** stehen die nächsten Proben mit beschrifteten Etiketten bereit. Wenn du mit der Maus über eine Schale fährst, wird sie scharfgestellt. Ein Klick schiebt sie unters Objektiv.
+
 - **Zell-Editor auf Hex-Raster** mit Live-Vorschau, Spiegelsymmetrie, Drehung, Farbe, Membranbewegung und Namen.
   - **Platzierung hat Gameplay-Wirkung:** Geißeln schieben entgegen ihrer Schwanzrichtung. Eine Zelle mit Geißel hinten ist vorwärts schnell und rückwärts träge. Ein **Polardiagramm** zeigt das Tempo je Richtung live.
   - Stacheln, Kiefer und Schützen greifen **in die Richtung an, in die sie zeigen**. Blaue Pfeile zeigen den Schub, rote die Angriffsrichtung.
   - Teile müssen am Körper hängen. Wird eine Verbindung gekappt, fallen abgetrennte Teile ins Inventar.
-- **3 Startzellen:** Schwimmer (Rammer), Räuber (Nahkampf/Lebensraub), Toxiker (Fernkampf/Gift).
 - **Großer Itempool:** 40 Teile in 6 Kategorien:
   - 27 normale Teile
   - 8 Evolutionsteile, die nur durch Fusion entstehen
@@ -57,14 +69,14 @@ Engine: **Godot 4.3+** (GDScript), Ziel: **Windows-Anwendung (.exe)**.
   - **Evolutionsrezepte** verschmelzen zwei verschiedene Teile zu einem neuen Teil, z. B. Stachel + Toxinvakuole → Giftstachel.
   - Mutationen werden vererbt.
 - **Synergien zum „Brechen“ des Spiels:** Gift stapelt unbegrenzt, Explosion bei Kill löst Kettenreaktionen aus, Klone bei Kill, Projektil-Reflexion, Dornen, zielsuchende Phagen, Zusatz-Projektile auf allen Schützen …
-- **Run-Struktur wie Slay the Spire, aber in der Welt:** Nach jedem Raum erscheinen **Strömungen (Ausgänge)** mit Raumtyp und Belohnung: Kampf, Elite, Schatzkammer oder Mutagen.
+- **Run-Struktur wie Slay the Spire, aber in der Spielwelt:** Am Labortisch wählst du die nächste Probe nach Raumtyp und Belohnung: Kampf, Elite, Schatzkammer oder Mutagen.
   - 4 Segmente: Ursuppe → Thermalschlot *oder* Eismeer → Säuresumpf *oder* Wirtsblutbahn → Urozean-Kern.
-  - Jedes Segment endet mit einem Boss. Danach folgt eine **Evolutionsstation** mit Shop, Zellwachstum (+Kapazität), Neu-Würfeln und voller Heilung. Dort wählst du das nächste Biom.
+  - Jedes Segment endet mit einer **auffälligen Probe** (Boss). Danach folgt der **Brutschrank** mit Shop, Zellwachstum (+Kapazität), Neu-Würfeln und voller Heilung. Danach wählst du das nächste Nährmedium.
 - **Evolutionsknoten** nach jedem gesäuberten Raum: Editor öffnen und einmalig heilen.
-- **Ahnen-System:**
+- **Ahnen-System (Kryo-Archiv):**
   - Zellen aus **gescheiterten Läufen** werden gespeichert und tauchen später als Gegner auf („Ahne: …“). Sie lassen eigene Teile fallen.
   - **Siegreiche Zellen werden Champions** und können als Bosse zurückkehren.
-- **Metaprogression (Genlabor):** DNA bleibt nach dem Tod erhalten. Damit schaltest du dauerhaft frei:
+- **Metaprogression (Laborjournal):** DNA bleibt nach dem Tod erhalten. Damit schaltest du dauerhaft frei:
   - Teile für den Genpool
   - Kapazität (+5)
   - Start-Leben
@@ -83,11 +95,13 @@ scripts/
   cell_design.gd       Bauplan einer Zelle (Hex-Raster), Werte, Tempo je Richtung
   cell.gd              Lebende Zelle: Bewegung, Waffen, Schaden, Status, KI
   part_draw.gd         Prozedurale Grafik für Teile und Zellen
-  arena.gd             Räume, Wellen, Bosse, Beute, Ausgänge, Evolutionsstation
+  arena.gd             Petrischale: Wellen, Bosse, Beute, Brutschrank
+  lab_table.gd         Labortisch: Wahl der nächsten Probe
   cell_editor.gd       Der Evolutions-Editor
   meta.gd              Metaprogression & Speicherstand (user://rough_er_meta.json)
+  (Archetypen stehen in part_db.gd unter ARCHETYPES)
   run_state.gd         Zustand des aktuellen Laufs, Wegwahl
-  main.gd              Menüs, Genlabor, Ahnenarchiv, Pause, Ablauf
+  main.gd              Menüs, Laborjournal, Kryo-Archiv, Pause, Ablauf
   hud.gd, fx_layer.gd, parallax_field.gd, projectile.gd, pickup.gd, interactable.gd, cell_preview.gd
 ```
 
@@ -105,8 +119,8 @@ Spore-Kreativität trifft Dead-Cells-Tempo. Jeder Lauf beginnt mit einer simplen
 2. **Beute** sammeln: Biomasse (Lauf-Währung), DNA (Meta-Währung), Teile
 3. **Evolutionsknoten**: Teile anbauen, umbauen, fusionieren
 4. **Strömung wählen**: Risiko oder Belohnung (Elite, Schatz, Mutagen, Kampf)
-5. Segment-**Boss** → einzigartiges Boss-Teil → **Evolutionsstation** → nächstes Biom wählen
-6. Tod oder Sieg → DNA ins **Genlabor**, Zelle ins **Ahnenarchiv**
+5. Segment-**Boss** → einzigartiges Boss-Teil → **Brutschrank** → nächstes Biom wählen
+6. Tod oder Sieg → DNA ins **Laborjournal**, Zelle ins **Kryo-Archiv**
 
 ### Säulen
 - **Bauen mit Bedeutung:** Fortbewegungsorgane bestimmen Richtungstempo, Waffen die Angriffsrichtung, Masse die Trägheit.

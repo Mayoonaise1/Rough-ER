@@ -5,7 +5,6 @@ extends Control
 ## haben direkte Spielauswirkungen (Schub- und Angriffsrichtung).
 
 const PANEL_W := 470.0
-const GRID_R := 5
 const SWATCHES := [Color(0.3, 0.85, 1.0), Color(0.4, 1.0, 0.5), Color(1.0, 0.55, 0.35), Color(1.0, 0.35, 0.6),
 	Color(0.75, 0.45, 1.0), Color(1.0, 0.9, 0.35), Color(0.95, 0.95, 1.0), Color(0.2, 0.5, 1.0)]
 
@@ -35,6 +34,7 @@ func setup(p_main, p_on_close: Callable) -> void:
 	main = p_main
 	on_close = p_on_close
 	design = Run.design
+	symmetry = design.rule() != "radial"
 	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	mouse_filter = Control.MOUSE_FILTER_STOP
 	process_mode = Node.PROCESS_MODE_ALWAYS
@@ -128,7 +128,7 @@ func _clear_list() -> void:
 func _refresh() -> void:
 	for k in tab_buttons:
 		tab_buttons[k].button_pressed = (k == tab)
-	cap_label.text = "Teile: %d / %d    Biomasse: %d    Symmetrie: %s" % [design.count_parts(), Run.capacity(), Run.biomass, "an" if symmetry else "aus"]
+	cap_label.text = _cap_text()
 	_clear_list()
 	match tab:
 		"inv":
@@ -140,6 +140,13 @@ func _refresh() -> void:
 	_update_info()
 	stats_label.text = _stats_text()
 	queue_redraw()
+
+
+func _cap_text() -> String:
+	var sym := "an" if symmetry else "aus"
+	if design.rule() == "radial":
+		sym = "3-fach radial"
+	return "%s · Teile: %d / %d · Biomasse: %d · Symmetrie: %s" % [Run.arch_def()["name"], design.count_parts(), Run.capacity(), Run.biomass, sym]
 
 
 func _inv_button(i: int, pressed: bool, cb: Callable) -> Button:
@@ -169,10 +176,11 @@ func _hint(text: String, col: Color = Color(0.7, 0.8, 0.9)) -> void:
 
 func _build_inventory() -> void:
 	if Run.inventory.is_empty():
-		_hint("Keine Teile im Inventar.\nSammle Teile im Kampf, besiege Elite-Gegner und Bosse oder kaufe sie in der Evolutionsstation.")
+		_hint("Keine Teile im Inventar.\nSammle Teile im Kampf, besiege Elite-Gegner und Bosse oder kaufe sie im Brutschrank.")
 	for i in Run.inventory.size():
 		_inv_button(i, i == selected, _on_inv_pressed)
-	_hint("\nLMT: platzieren / Teil aufnehmen\nRMT: Teil entfernen\nR oder Mausrad: drehen\nS: Symmetrie an/aus\nPfeile: blau = Schubrichtung, rot = Angriffsrichtung", Color(0.55, 0.65, 0.75))
+	_hint("\n" + str(Run.arch_def()["edit"]), Color(0.8, 0.65, 1.0))
+	_hint("LMT: platzieren / Teil aufnehmen\nRMT: Teil entfernen\nR oder Mausrad: drehen\nS: Symmetrie an/aus\nPfeile: blau = Schubrichtung, rot = Angriffsrichtung", Color(0.55, 0.65, 0.75))
 
 
 func _on_inv_pressed(i: int) -> void:
@@ -205,7 +213,7 @@ func _build_fusion() -> void:
 		else:
 			txt += "\n• ??? + ??? → ???"
 	if not Meta.has_upgrade("recipes"):
-		txt += "\n(Im Genlabor freischalten)"
+		txt += "\n(Im Laborjournal freischalten)"
 	_hint(txt, Color(0.6, 0.7, 0.85))
 
 
@@ -275,12 +283,14 @@ func _build_look() -> void:
 	sl.value = design.wobble
 	sl.value_changed.connect(func(v): design.wobble = v)
 	list_box.add_child(sl)
+	if design.rule() == "radial":
+		return
 	var cb := CheckBox.new()
 	cb.text = "Spiegelsymmetrie beim Platzieren"
 	cb.button_pressed = symmetry
 	cb.toggled.connect(func(on):
 		symmetry = on
-		cap_label.text = "Teile: %d / %d    Biomasse: %d    Symmetrie: %s" % [design.count_parts(), Run.capacity(), Run.biomass, "an" if symmetry else "aus"])
+		cap_label.text = _cap_text())
 	list_box.add_child(cb)
 
 
@@ -347,7 +357,7 @@ func _flash(msg: String) -> void:
 func _layout() -> void:
 	var left_w: float = size.x - PANEL_W
 	grid_center = Vector2(left_w * 0.5, size.y * 0.46)
-	grid_scale = minf(left_w * 0.8, size.y * 0.74) / (CellDesign.HEX * sqrt(3.0) * (GRID_R * 2 + 2))
+	grid_scale = minf(left_w * 0.8, size.y * 0.74) / (CellDesign.HEX * sqrt(3.0) * (design.max_r() * 2 + 2))
 
 
 func _to_local(screen: Vector2) -> Vector2:
@@ -355,7 +365,7 @@ func _to_local(screen: Vector2) -> Vector2:
 
 
 func _in_grid(h: Vector2i) -> bool:
-	return CellDesign.hex_dist(h, Vector2i.ZERO) <= GRID_R
+	return CellDesign.hex_dist(h, Vector2i.ZERO) <= design.max_r()
 
 
 func _gui_input(event: InputEvent) -> void:
@@ -389,6 +399,8 @@ func _unhandled_key_input(event: InputEvent) -> void:
 			rot_offset = posmod(rot_offset + 1, 6)
 			queue_redraw()
 		KEY_S:
+			if design.rule() == "radial":
+				return
 			symmetry = not symmetry
 			_flash("Symmetrie " + ("an" if symmetry else "aus"))
 			_refresh()
@@ -441,16 +453,22 @@ func _click_right() -> void:
 
 func _place(inv_idx: int, h: Vector2i) -> void:
 	if design.count_parts() >= Run.capacity():
-		_flash("Kapazität erreicht! Mehr Platz durch Zellwachstum oder das Genlabor.")
+		_flash("Kapazität erreicht! Mehr Platz durch Zellwachstum oder das Laborjournal.")
 		return
-	if not design.can_place(h.x, h.y):
-		_flash("Teile müssen an die Zelle angrenzen.")
+	if not design.can_place_group(h):
+		match design.rule():
+			"radial":
+				_flash("Alle drei Kapsid-Plätze müssen frei sein und an die Zelle grenzen.")
+			"free":
+				_flash("Hier ist kein Platz im Zellplasma.")
+			_:
+				_flash("Teile müssen an die Zelle angrenzen.")
 		return
 	var inst: Dictionary = Run.inventory[inv_idx]
 	var rot := _place_rot(h)
-	design.add_part(inst, h.x, h.y, rot)
+	design.add_group(inst, h.x, h.y, rot)
 	Run.inventory.remove_at(inv_idx)
-	if symmetry:
+	if symmetry and design.rule() != "radial":
 		var mh := CellDesign.mirror_hex(h)
 		if mh != h and design.can_place(mh.x, mh.y) and design.count_parts() < Run.capacity():
 			var j := _find_inv(inst["id"])
@@ -478,19 +496,20 @@ func _process(delta: float) -> void:
 func _draw() -> void:
 	_layout()
 	draw_rect(Rect2(Vector2.ZERO, size), Color(0.01, 0.03, 0.06, 0.94))
-	var grid_px: float = CellDesign.HEX * sqrt(3.0) * (GRID_R + 0.8) * grid_scale
+	var gr: int = design.max_r()
+	var grid_px: float = CellDesign.HEX * sqrt(3.0) * (gr + 0.8) * grid_scale
 	for k in 5:
 		draw_circle(grid_center, grid_px * (1.25 - k * 0.12), Color(0.1, 0.4, 0.45, 0.035))
 	draw_set_transform(grid_center, -PI / 2.0, Vector2(grid_scale, grid_scale))
 	var placing: bool = selected >= 0 and selected < Run.inventory.size()
-	for q in range(-GRID_R, GRID_R + 1):
-		for r in range(-GRID_R, GRID_R + 1):
+	for q in range(-gr, gr + 1):
+		for r in range(-gr, gr + 1):
 			var h := Vector2i(q, r)
 			if not _in_grid(h):
 				continue
 			var c := CellDesign.hex_to_px(q, r)
 			var col := Color(0.3, 0.6, 0.7, 0.13)
-			if placing and design.can_place(q, r):
+			if placing and design.can_place_group(h):
 				col = Color(0.3, 1.0, 0.8, 0.35 + sin(t * 4.0) * 0.1)
 			if h == hover_hex:
 				col = Color(1.0, 1.0, 1.0, 0.5)
@@ -499,7 +518,7 @@ func _draw() -> void:
 	if placing and _in_grid(hover_hex) and design.is_free(hover_hex.x, hover_hex.y):
 		var inst: Dictionary = Run.inventory[selected]
 		var def: Dictionary = PartDB.PARTS[inst["id"]]
-		var ok: bool = design.can_place(hover_hex.x, hover_hex.y) and design.count_parts() < Run.capacity()
+		var ok: bool = design.can_place_group(hover_hex) and design.count_parts() < Run.capacity()
 		var pc: Color = def["col"] if ok else Color(1.0, 0.3, 0.3)
 		pc.a = 0.75
 		var rot := _place_rot(hover_hex)
@@ -510,7 +529,14 @@ func _draw() -> void:
 			PartDraw.arrow(self, hp, hp - dv * CellDesign.HEX * 1.4, Color(0.4, 0.9, 1.8), 1.6)
 		elif def.has("weapon"):
 			PartDraw.arrow(self, hp, hp + dv * CellDesign.HEX * 1.8, Color(1.8, 0.45, 0.4), 1.6)
-		if symmetry:
+		if design.rule() == "radial":
+			var spots: Array = design.group_spots(hover_hex)
+			for k in range(1, spots.size()):
+				var sp: Vector2i = spots[k]
+				var rc2: Color = def["col"]
+				rc2.a = 0.35
+				PartDraw.draw_part(self, def["shape"], CellDesign.hex_to_px(sp.x, sp.y), CellDesign.dir_vec(posmod(rot + k * 2, 6)), rc2, t, CellDesign.HEX)
+		elif symmetry:
 			var mh := CellDesign.mirror_hex(hover_hex)
 			if mh != hover_hex and design.can_place(mh.x, mh.y) and _find_inv_except(inst["id"], selected) >= 0:
 				var mc: Color = def["col"]

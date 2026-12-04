@@ -49,11 +49,11 @@ func _physics_process(delta: float) -> void:
 				arena.fx.text(position, "Reflektiert!", Color(0.8, 0.9, 1.6), 13)
 				return
 			hit[id] = true
-			var extra := {"poison": poison, "slow": slow, "knock": vel.normalized() * 110.0}
+			var extra := {"poison": poison, "slow": slow, "knock": vel.normalized() * 110.0, "kind": "proj"}
 			if owner_cell != null and is_instance_valid(owner_cell) and not owner_cell.dead:
 				owner_cell.deal(h, dmg, extra)
 			else:
-				h.take_damage(dmg, null, false, false)
+				h.take_damage(dmg, null, false, false, false, "proj")
 			arena.fx.sparks(position, col, 5)
 			pierce -= 1
 			if pierce < 0:

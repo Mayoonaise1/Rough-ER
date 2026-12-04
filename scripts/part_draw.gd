@@ -220,6 +220,41 @@ static func draw_part(ci: CanvasItem, shape: String, p: Vector2, d: Vector2, c: 
 			ci.draw_circle(p, s * 0.6, glow(c, 1.5))
 			for k in 3:
 				ci.draw_arc(p, s * (0.75 + k * 0.18), t * (1.0 + k), t * (1.0 + k) + PI, 14, glow(Color(1.0, 0.8, 0.4), 2.0), 1.4 * w, true)
+		"endospore":
+			ci.draw_colored_polygon(ellipse(p, s * 0.75, s * 0.5, d.angle()), c.darkened(0.45))
+			ci.draw_colored_polygon(ellipse(p, s * 0.5, s * 0.3, d.angle()), c)
+			ci.draw_circle(p, s * 0.16, glow(c, 1.8))
+		"efflux":
+			ci.draw_circle(p, s * 0.5, c.darkened(0.35))
+			for k in 3:
+				var u := Vector2.from_angle(t * 2.0 + k * TAU / 3.0)
+				ci.draw_line(p + u * s * 0.15, p + u * s * 0.55, glow(c, 1.4), 2.0 * w, true)
+			ci.draw_circle(p, s * 0.15, glow(c, 1.8))
+		"ecto":
+			var pr2: float = 1.0 + sin(t * 2.0) * 0.08
+			ci.draw_circle(p, s * 0.9 * pr2, with_a(c, 0.35))
+			ci.draw_circle(p, s * 0.55 * pr2, with_a(c.lightened(0.2), 0.55))
+		"virion":
+			ci.draw_line(p, p + d * s * 0.9, c.darkened(0.2), s * 0.22, true)
+			var vp := p + d * s * 1.05
+			ci.draw_colored_polygon(hexagon(vp, s * 0.42), c.darkened(0.15))
+			ci.draw_polyline(closed(hexagon(vp, s * 0.42)), glow(c, 1.5 + anim), 1.3 * w, true)
+			ci.draw_circle(vp, s * 0.14, glow(Color.WHITE, 1.4))
+		"spikeprot":
+			var tip3 := p + d * s * (1.4 + anim * 0.3)
+			ci.draw_line(p, tip3, c.darkened(0.1), s * 0.18, true)
+			ci.draw_circle(tip3, s * 0.3, glow(c, 1.4))
+			ci.draw_circle(tip3, s * 0.12, glow(Color.WHITE, 1.6))
+		"capsomer":
+			ci.draw_colored_polygon(hexagon(p, s * 0.7), c.darkened(0.3))
+			ci.draw_colored_polygon(hexagon(p, s * 0.4), glow(c, 1.1))
+			ci.draw_polyline(closed(hexagon(p, s * 0.7)), c.lightened(0.4), 1.2 * w, true)
+		"rtase":
+			for k in 7:
+				var u2: float = (k / 6.0 - 0.5) * s * 1.1
+				var x2: float = sin(t * 4.0 + k * 0.9) * s * 0.3
+				ci.draw_circle(p + d * u2 + d.orthogonal() * x2, s * 0.1, glow(c, 1.5))
+				ci.draw_circle(p + d * u2 - d.orthogonal() * x2, s * 0.1, glow(c.lightened(0.3), 1.3))
 		_:
 			blob(ci, p, s * 0.55, c)
 
@@ -267,6 +302,28 @@ static func draw_cell(ci: CanvasItem, d: CellDesign, t: float, opts: Dictionary 
 	for q in pts:
 		inner.append(q * 0.8 + Vector2(-s * 0.15, -s * 0.15))
 	ci.draw_colored_polygon(inner, Color(col.r, col.g, col.b, 0.28))
+	var st := d.style()
+	var ext0 := d.extent()
+	match st:
+		"rod":
+			var wall := PackedVector2Array()
+			for q in pts:
+				wall.append(q * 0.88)
+			ci.draw_polyline(closed(wall), Color(col.r, col.g, col.b, 0.45), 1.2, true)
+		"blob":
+			for k in 14:
+				var ga: float = k * 2.39996 + t * 0.35 * float(k % 3 - 1)
+				var gr: float = ext0 * 0.2 + fposmod(k * 37.0, ext0 * 0.6)
+				ci.draw_circle(Vector2.from_angle(ga) * gr, 1.6, Color(col.r * 1.3, col.g * 1.3, col.b * 1.3, 0.45))
+		"capsid":
+			var cr := d.capsid_r()
+			for k in 6:
+				var vo := Vector2.from_angle(k * PI / 3.0) * cr
+				var vi := Vector2.from_angle(k * PI / 3.0 + PI / 6.0) * cr * 0.5
+				var vi2 := Vector2.from_angle(k * PI / 3.0 - PI / 6.0) * cr * 0.5
+				ci.draw_line(vo, vi, Color(col.r * 1.4, col.g * 1.4, col.b * 1.4, 0.3), 1.0, true)
+				ci.draw_line(vo, vi2, Color(col.r * 1.4, col.g * 1.4, col.b * 1.4, 0.3), 1.0, true)
+				ci.draw_line(vi, vi2, Color(col.r * 1.4, col.g * 1.4, col.b * 1.4, 0.2), 1.0, true)
 	# 3) Organellen
 	for i in d.parts.size():
 		var p: Dictionary = d.parts[i]
@@ -282,6 +339,10 @@ static func draw_cell(ci: CanvasItem, d: CellDesign, t: float, opts: Dictionary 
 	# 4) Umriss und Glanzlicht
 	var rim: Color = opts.get("rim", glow(col.lightened(0.35), 1.35))
 	ci.draw_polyline(closed(pts), rim, 2.2, true)
+	if st == "rod":
+		for i in range(0, pts.size(), 2):
+			var nrm: Vector2 = pts[i].normalized()
+			ci.draw_line(pts[i], pts[i] + nrm * 5.0, Color(rim.r, rim.g, rim.b, 0.45), 1.0, true)
 	var ext := d.extent()
 	ci.draw_colored_polygon(ellipse(Vector2(-ext * 0.35, -ext * 0.4), ext * 0.28, ext * 0.14, -0.6, 12), Color(1, 1, 1, 0.12))
 	var fl: float = opts.get("flash", 0.0)
