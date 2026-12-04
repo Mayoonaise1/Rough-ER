@@ -127,6 +127,7 @@ func _draw() -> void:
 			where += " · Auffällige Probe"
 		_:
 			where += " · Raum %d/%d · %s" % [int(info["room_index"]) + 1, Run.rooms_in_seg(int(info["segment"])), Arena.TYPE_NAMES[info["type"]]]
+	where += " · %d× · %s" % [arena.mag, Run.bsl_name()]
 	_text(Vector2(vs.x * 0.5, 34), where, 20, Color(0.85, 0.95, 1.0), true)
 	if not arena.cleared and info["type"] != "hub":
 		var n := 0
@@ -134,6 +135,17 @@ func _draw() -> void:
 			if c.team == 1:
 				n += 1
 		_text(Vector2(vs.x * 0.5, 58), "Gegner: %d%s" % [n, "  (+ weitere Welle)" if arena.waves_left > 0 else ""], 15, Color(1.0, 0.7, 0.7), true)
+	# Laborereignis, Kontamination, Selektionsdruck
+	var ly := 80.0
+	if arena.event_label != "":
+		_text(Vector2(vs.x * 0.5, ly), arena.event_label, 17, Color(0.95, 0.8, 1.0, 0.75 + sin(t * 5.0) * 0.25), true)
+		ly += 22.0
+	if arena.curse != "" and not arena.cleared:
+		_text(Vector2(vs.x * 0.5, ly), "Kontaminiert: " + str(Run.CURSES[arena.curse]), 15, Color(1.0, 0.5, 0.8), true)
+		ly += 20.0
+	var pt := Run.pressure_text()
+	if pt != "" and not arena.cleared:
+		_text(Vector2(vs.x * 0.5, ly), pt, 14, Color(1.0, 0.7, 0.45), true)
 	# Boss
 	var boss = arena.boss
 	if boss != null and is_instance_valid(boss) and not boss.dead and boss.spawn_t <= 0.0:

@@ -31,7 +31,8 @@ func _ready() -> void:
 
 func default_data() -> Dictionary:
 	return {"dna": 0, "unlocked": [], "upgrades": [], "graveyard": [], "champions": [],
-		"runs": 0, "wins": 0, "best_rooms": 0, "found_boss_parts": [], "archetypes": []}
+		"runs": 0, "wins": 0, "best_rooms": 0, "found_boss_parts": [], "archetypes": [],
+		"bsl_max": 1, "notes": []}
 
 
 func load_data() -> void:
@@ -122,7 +123,49 @@ func record_death(design: Dictionary, depth: float) -> void:
 		g.pop_front()
 
 
+func bsl_max() -> int:
+	return maxi(1, int(data.get("bsl_max", 1)))
+
+
+## Laborjournal-Notizen: kurze Einträge, die man durch Entdeckungen freischaltet.
+const NOTES := {
+	"start": "Tag 1. Die Kulturen reagieren auf jede Veränderung. Ich protokolliere alles.",
+	"death": "Eine Zelle ist zerfallen. Ich friere die Reste ein, vielleicht taucht ihr Erbgut wieder auf.",
+	"pressure": "Selektionsdruck: Die Kulturen werden resistent gegen das, womit ich sie am häufigsten töte. Abwechslung hilft.",
+	"contaminated": "Kontaminierte Proben sind gefährlich, aber die Ausbeute ist doppelt so hoch.",
+	"merchant": "Ein Kollege hat eine Tauschprobe dagelassen. Biomasse gegen Teile, keine Fragen.",
+	"secret": "Unbeschriftete Probe. Wer sie verwechselt hat, weiß niemand. Der Inhalt ist meist wertvoll.",
+	"mag": "Objektivwechsel: 10× zeigt viele kleine Zellen, 100× wenige riesige. Die Ausbeute steigt mit der Vergrößerung.",
+	"event_stain": "Gram-Färbung: Gefärbte Zellen sind leichter zu treffen. Sie nehmen mehr Schaden.",
+	"event_pipette": "Pipette: Saugt alles in der Nähe an oder tropft frisches Nährmedium auf.",
+	"event_uv": "UV-Lampe: Der Lichtstreifen verbrennt alles. Wer zu lange darin bleibt, mutiert.",
+	"event_temp": "Temperatur: Wärme beschleunigt alle Zellen, Kälte macht sie träge.",
+	"boss_ursuppe": "Die Ur-Amöbe ist besiegt. Ihr Tentakel peitscht noch im Probenglas.",
+	"boss_schlot": "Der Schlotwurm wirft seinen Panzer ab, wenn er verzweifelt.",
+	"boss_eis": "Die Frostdiatomee kristallisiert in Wellen. Zwischen den Novas ist sie verwundbar.",
+	"boss_saeure": "Die Prionenkönigin heilt sich einmal. Schaden aufsparen.",
+	"boss_blut": "Die Makrophage zieht ihre Beute heran. Abstand halten und Fänger zuerst töten.",
+	"bsl_2": "Freigabe für BSL-2 erteilt. Strengere Auflagen, mehr DNA.",
+	"bsl_3": "Freigabe für BSL-3. Die Kulturen sind aggressiver.",
+	"bsl_4": "BSL-4. Nur mit Vollschutz. Jeder Fehler ist tödlich.",
+}
+
+
+func add_note(id: String) -> bool:
+	var n: Array = data.get("notes", [])
+	data["notes"] = n
+	if n.has(id) or not NOTES.has(id):
+		return false
+	n.append(id)
+	save_data()
+	return true
+
+
 func record_win(design: Dictionary) -> void:
+	var nb := maxi(bsl_max(), Run.bsl + 1)
+	if nb > bsl_max():
+		data["bsl_max"] = nb
+		add_note("bsl_%d" % mini(nb, 4))
 	var c: Array = data["champions"]
 	c.append({"design": design})
 	while c.size() > 20:

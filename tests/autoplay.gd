@@ -153,6 +153,58 @@ func _run() -> void:
 		Run.end_run(false)
 		main.show_main_menu()
 		await wait(0.5)
+	# Etappe 5: Labortisch mit Kontamination/Geheimprobe/Händler, Vergrößerung, Ereignisse
+	Run.autopilot = true
+	main.chosen_bsl = 1
+	main.start_run("amoebe")
+	await wait(1.0)
+	var exits: Array = [
+		{"type": "combat", "biome": "schlot", "segment": 1, "room_index": 1, "mag": 40, "reward": "dna", "curse": "spores"},
+		{"type": "merchant", "biome": "schlot", "segment": 1, "room_index": 1, "mag": 40},
+		{"type": "elite", "biome": "schlot", "segment": 1, "room_index": 1, "mag": 40, "reward": "part", "secret": true}]
+	Run.dmg_log = {"contact": 900.0, "proj": 50.0, "poison": 10.0, "area": 0.0}
+	main.open_lab_table(exits)
+	await wait(1.6)
+	main.lab._set_mag(100)
+	main.lab.hovered = 0
+	await wait(0.8)
+	await shot("labortisch_etappe5")
+	main.lab._choose(0)
+	await wait(3.0)
+	var ar = main.arena
+	ar.player.hp_mult = 10.0
+	ar.player.refresh_stats()
+	ar.player.hp = ar.player.max_hp
+	print("Vergrößerung %d · Beute ×%.2f · Fluch %s · Druck %s" % [ar.mag, ar.reward_mult, ar.curse, Run.pressure])
+	for evk in ["stain", "pipette", "uv", "temp"]:
+		ar.ev_timer = -1.0
+		ar.ev = {}
+		var tries := 0
+		while tries < 20:
+			tries += 1
+			ar._start_event()
+			if ar.ev["k"] == evk:
+				break
+		await wait(2.2)
+		await shot("ereignis_" + evk)
+		print("Ereignis %s aktiv: %s" % [evk, ar.event_label])
+	main.open_lab_table([exits[1]])
+	await wait(1.6)
+	main.lab._choose(0)
+	await wait(3.0)
+	await shot("haendlerprobe")
+	print("Händler: Shop-Teile %d · gesäubert %s" % [main.arena.shop_items.size(), main.arena.cleared])
+	Run.autopilot = false
+	Run.end_run(false)
+	main.show_main_menu()
+	main.show_start_select()
+	await wait(0.6)
+	await shot("start_bsl")
+	main.show_genlab()
+	await wait(0.6)
+	await shot("laborjournal")
+	main.show_main_menu()
+	await wait(0.3)
 	# Gegnerrollen und handgemachte Bosse
 	Run.autopilot = true
 	main.start_run("bakterie")

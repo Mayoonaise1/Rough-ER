@@ -84,6 +84,7 @@ var pull_shots := false
 # Treffer auf einzelne Teile
 var part_hp := {}
 var pad_aim := 0.0
+var regen_pct := 0.0
 var last_hit_pos = null
 
 
@@ -108,6 +109,7 @@ func setup(d: CellDesign, p_team: int, p_arena, opts: Dictionary = {}) -> void:
 	scale = Vector2.ONE * float(opts.get("scale", 1.0))
 	ai_strafe = 1.0 if randf() < 0.5 else -1.0
 	role = str(opts.get("role", d.role))
+	regen_pct = float(opts.get("regen_pct", 0.0))
 	split_gen = int(opts.get("split_gen", 0))
 	boss_def = str(opts.get("boss_def", ""))
 	pull_shots = role == "faenger"
@@ -245,6 +247,8 @@ func _physics_process(delta: float) -> void:
 	energy = minf(max_energy, energy + float(stats["energy_regen"]) * delta)
 	if float(stats["regen"]) > 0.0 and poison_t <= 0.0:
 		heal(float(stats["regen"]) * delta)
+	if regen_pct > 0.0:
+		heal(max_hp * regen_pct * delta)
 	if is_player:
 		modulate.a = 0.45 if iframe_t > 0.0 and fmod(t * 24.0, 2.0) < 1.0 else 1.0
 	queue_redraw()
@@ -257,7 +261,7 @@ func _move(move: Vector2, delta: float) -> void:
 	var target_v := Vector2.ZERO
 	if move.length() > 0.05:
 		var ld := move.normalized().rotated(-rotation)
-		target_v = move * design.speed_in_dir(ld) * speed_mult * slow
+		target_v = move * design.speed_in_dir(ld) * speed_mult * slow * arena.temp_speed
 	if dash_t > 0.0:
 		dash_t -= delta
 		vel = vel.lerp(target_v, 1.0 - exp(-1.5 * delta))
@@ -479,6 +483,8 @@ func deal(h, base: float, extra: Dictionary = {}) -> void:
 	var dealt: float = h.take_damage(dmg, self, crit, contact, extra.get("quiet", false), kind)
 	if dealt <= 0.0:
 		return
+	if team == 0:
+		Run.log_damage(kind, dealt)
 	var ls: float = float(stats["lifesteal"]) / 100.0 + float(extra.get("heal", 0.0))
 	if ls > 0.0:
 		heal(dealt * ls)
@@ -517,6 +523,10 @@ func take_damage(dmg: float, src, crit: bool = false, contact: bool = false, qui
 		d *= 1.0 + float(infect_owner.stats["infect_amp"]) / 100.0
 	if is_player and arch == "bakterie":
 		d = _resist_hit(d, kind)
+	if team == 1:
+		d *= Run.pressure_mult(kind)
+		if arena.stain_t > 0.0:
+			d *= 1.25
 	if kind == "contact" or kind == "proj":
 		d = _part_hit(d, src)
 	last_hit_pos = null
@@ -662,6 +672,10 @@ func _statuses(delta: float) -> void:
 		if is_player and arch == "bakterie":
 			d *= 1.0 - float(resist["poison"]) / 100.0
 			resist["poison"] = minf(resist_cap(), float(resist["poison"]) + delta * 1.5 * (1.0 + float(stats["resist_gain"]) / 100.0))
+		if team == 1:
+			d *= Run.pressure_mult("poison")
+			if last_hit_by != null and is_instance_valid(last_hit_by) and last_hit_by.team == 0:
+				Run.log_damage("poison", d)
 		hp -= d
 		poison_show += d
 		if poison_show >= 6.0:

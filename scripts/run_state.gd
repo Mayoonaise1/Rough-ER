@@ -17,6 +17,10 @@ var mito_level := 0
 var pending_levels := 0
 var attr := {"atk": 0, "met": 0, "mem": 0}
 var bonus_stats := {}
+# Labor: Biosicherheitsstufe, Selektionsdruck
+var bsl := 1
+var dmg_log := {"contact": 0.0, "proj": 0.0, "poison": 0.0, "area": 0.0}
+var pressure := {}
 var kills := 0
 var rooms_cleared := 0
 var hp := -1.0
@@ -40,8 +44,11 @@ static func build_start_design(arch_id: String, rarity: int, p_rng: RandomNumber
 	return d
 
 
-func new_run(arch_id: String) -> void:
+func new_run(arch_id: String, p_bsl: int = 1) -> void:
 	rng.randomize()
+	bsl = clampi(p_bsl, 1, Meta.bsl_max())
+	dmg_log = {"contact": 0.0, "proj": 0.0, "poison": 0.0, "area": 0.0}
+	pressure = {}
 	arch = arch_id
 	var a: Dictionary = PartDB.ARCHETYPES[arch_id]
 	var rar := 1 if Meta.has_upgrade("start_rarity") else 0
@@ -166,6 +173,90 @@ func hp_bonus() -> float:
 	return float(arch_def()["hp"]) + Meta.start_hp_bonus() + growth_hp
 
 
+# ------------------------------------------------------------------ Biosicherheitsstufen (BSL)
+
+const BSL_INFO := {
+	1: "Standard-Labor. Keine Zusatzregeln.",
+	2: "Gegner +20 % Leben.",
+	3: "Zusätzlich: Gegner +15 % Schaden, mehr kontaminierte Proben, stärkerer Selektionsdruck.",
+	4: "Zusätzlich: Evolutionsknoten heilen nur halb so viel, Laborereignisse in jeder Probe.",
+}
+
+
+func bsl_text(level: int) -> String:
+	if level <= 4:
+		return BSL_INFO[level]
+	return "BSL-4+%d: Zusätzlich je Stufe +15 %% Leben und Schaden der Gegner." % (level - 4)
+
+
+func bsl_hp() -> float:
+	var m := 1.0
+	if bsl >= 2:
+		m *= 1.2
+	if bsl >= 5:
+		m *= 1.0 + 0.15 * (bsl - 4)
+	return m
+
+
+func bsl_dmg() -> float:
+	var m := 1.0
+	if bsl >= 3:
+		m *= 1.15
+	if bsl >= 5:
+		m *= 1.0 + 0.15 * (bsl - 4)
+	return m
+
+
+func bsl_dna_mult() -> float:
+	return 1.0 + 0.25 * (bsl - 1)
+
+
+func bsl_name() -> String:
+	return "BSL-%d" % bsl if bsl <= 4 else "BSL-4+%d" % (bsl - 4)
+
+
+# ------------------------------------------------------------------ Selektionsdruck
+
+func log_damage(kind: String, amount: float) -> void:
+	if dmg_log.has(kind):
+		dmg_log[kind] = float(dmg_log[kind]) + amount
+
+
+## Die Kulturen passen sich an die Schadensart an, mit der du am meisten tötest.
+func update_pressure() -> void:
+	pressure = {}
+	var seg := int(current.get("segment", 0))
+	var tot := 0.0
+	for k in dmg_log:
+		tot += float(dmg_log[k])
+	if seg < 1 or tot < 200.0:
+		return
+	var top := ""
+	var best := 0.0
+	for k in dmg_log:
+		if float(dmg_log[k]) > best:
+			best = float(dmg_log[k])
+			top = k
+	var share := best / tot
+	if share < 0.45:
+		return
+	var cap := 30.0 if bsl < 3 else 40.0
+	pressure[top] = minf(cap, (share - 0.4) * 60.0 + seg * 4.0)
+
+
+func pressure_mult(kind: String) -> float:
+	return 1.0 - float(pressure.get(kind, 0.0)) / 100.0
+
+
+const KIND_NAMES := {"contact": "Nahkampf", "proj": "Projektile", "poison": "Gift", "area": "Flächenschaden"}
+
+
+func pressure_text() -> String:
+	for k in pressure:
+		return "Selektionsdruck: Kulturen resistent gegen %s (−%d %%)" % [KIND_NAMES[k], int(pressure[k])]
+	return ""
+
+
 func rooms_in_seg(seg: int) -> int:
 	return 1 if seg >= 3 else 3
 
@@ -187,6 +278,7 @@ func exits_after(info: Dictionary) -> Array:
 	if typ == "boss":
 		if seg >= 3:
 			return [{"type": "victory", "biome": info["biome"], "segment": seg, "room_index": ri + 1}]
+		Meta.add_note("boss_" + str(info["biome"]))
 		return [{"type": "hub", "biome": info["biome"], "segment": seg, "room_index": ri + 1}]
 	if typ == "hub":
 		var out: Array = []
@@ -195,13 +287,48 @@ func exits_after(info: Dictionary) -> Array:
 		return out
 	if ri >= rooms_in_seg(seg) - 1:
 		return [{"type": "boss", "biome": info["biome"], "segment": seg, "room_index": ri + 1}]
-	var pool := ["combat", "elite", "treasure", "mutagen"]
+	var pool := ["combat", "elite", "treasure", "mutagen", "combat"]
+	if ri >= 1 and rng.randf() < 0.35:
+		pool.append("merchant")
 	pool.shuffle()
 	var count := 3 if Meta.has_upgrade("third_exit") else 2
 	var res: Array = []
-	for i in count:
-		res.append({"type": pool[i], "biome": info["biome"], "segment": seg, "room_index": ri + 1})
+	var used := {}
+	for typ2 in pool:
+		if res.size() >= count:
+			break
+		if used.has(typ2):
+			continue
+		used[typ2] = true
+		res.append(_decorate_exit({"type": typ2, "biome": info["biome"], "segment": seg, "room_index": ri + 1}))
+	# Geheimprobe: unbeschriftet, mit Bonus
+	if rng.randf() < 0.15:
+		var sec: Dictionary = res[rng.randi() % res.size()]
+		sec["secret"] = true
 	return res
+
+
+const REWARDS := ["bio", "dna", "part", "heal"]
+const REWARD_NAMES := {"bio": "+Biomasse", "dna": "+DNA", "part": "+Teil", "heal": "+Heilung"}
+const CURSE_SHORT := {"regen": "Schimmel", "frail": "Lysierend", "swarm": "Überwuchert", "spores": "Sporenregen"}
+const CURSES := {
+	"regen": "Schimmelbefall: Gegner regenerieren",
+	"frail": "Lysierend: −25 % max. Leben in dieser Probe",
+	"swarm": "Überwuchert: eine zusätzliche Welle",
+	"spores": "Sporenregen: zufällige Minen",
+}
+
+
+## Belohnungsvorschau, Kontamination und Vergrößerung für einen Ausgang.
+func _decorate_exit(e: Dictionary) -> Dictionary:
+	e["mag"] = 40
+	if e["type"] in ["combat", "elite"]:
+		e["reward"] = REWARDS[rng.randi() % REWARDS.size()]
+		var cchance := 0.22 if bsl < 3 else 0.4
+		if rng.randf() < cchance:
+			var keys := CURSES.keys()
+			e["curse"] = keys[rng.randi() % keys.size()]
+	return e
 
 
 func _own_parts() -> Array:
@@ -248,6 +375,7 @@ func end_run(victory: bool) -> void:
 	if not active:
 		return
 	active = false
+	dna = int(round(dna * bsl_dna_mult()))
 	Meta.add_dna(dna)
 	Meta.data["runs"] = int(Meta.data["runs"]) + 1
 	Meta.data["best_rooms"] = maxi(int(Meta.data["best_rooms"]), rooms_cleared)

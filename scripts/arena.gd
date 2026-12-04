@@ -5,10 +5,10 @@ extends Node2D
 ## wo die nächste Schale gewählt wird.
 
 const TYPE_NAMES := {"combat": "Kampf", "elite": "Elite", "treasure": "Schatzkammer", "mutagen": "Mutagen-Quelle",
-	"boss": "Auffällige Probe", "hub": "Brutschrank", "victory": "Aufstieg"}
+	"boss": "Auffällige Probe", "hub": "Brutschrank", "victory": "Aufstieg", "merchant": "Tauschprobe"}
 const TYPE_SUBS := {"combat": "Biomasse & Zufallsteile", "elite": "Garantiert seltenes Teil", "treasure": "Zyste mit 2 Teilen",
 	"mutagen": "Ein Teil mutiert aufwärts", "boss": "Einzigartiges Boss-Teil", "hub": "Shop · Wachstum · Volle Heilung",
-	"victory": "Den Lauf gewinnen"}
+	"victory": "Den Lauf gewinnen", "merchant": "Teile gegen Biomasse"}
 
 var main = null
 var info: Dictionary = {}
@@ -28,6 +28,16 @@ var interactables: Array = []
 var waves_left := 0
 var pending_splits := 0
 var splats: Array = []
+# Vergrößerung, Kontamination, Laborereignisse
+var mag := 40
+var reward_mult := 1.0
+var curse := ""
+var curse_t := 0.0
+var ev := {}
+var ev_timer := -1.0
+var stain_t := 0.0
+var temp_speed := 1.0
+var event_label := ""
 var wave_delay := 1.0
 var cleared := false
 var boss: Cell = null
@@ -48,12 +58,17 @@ func setup(p_main, p_info: Dictionary) -> void:
 	rng.randomize()
 	diff = Run.difficulty(info)
 	var typ: String = info["type"]
+	mag = int(info.get("mag", 40))
+	curse = str(info.get("curse", ""))
+	reward_mult = mag_k("reward") * (2.0 if curse != "" else 1.0) * (1.5 if info.get("secret", false) else 1.0)
 	if typ == "hub":
 		radius = 620.0
 	elif typ == "boss":
 		radius = 800.0
+	elif typ == "merchant":
+		radius = 560.0
 	else:
-		radius = rng.randf_range(680.0, 820.0)
+		radius = rng.randf_range(680.0, 820.0) * mag_k("radius")
 	bg = ParallaxField.new()
 	bg.z_index = -20
 	add_child(bg)
@@ -89,8 +104,25 @@ func setup(p_main, p_info: Dictionary) -> void:
 		"boss":
 			waves_left = 0
 			_spawn_boss()
-	if typ != "hub" and typ != "boss":
+		"merchant":
+			waves_left = 0
+			_setup_merchant()
+	if typ != "hub" and typ != "boss" and typ != "merchant":
 		_spawn_wave(1.0)
+	if curse == "swarm":
+		waves_left += 1
+	if curse == "frail":
+		player.hp_mult = 0.75
+		player.refresh_stats()
+	if curse != "":
+		main.hud.toast("Kontaminiert! " + str(Run.CURSES[curse]), Color(1.0, 0.5, 0.8))
+		Meta.add_note("contaminated")
+	if info.get("secret", false):
+		Meta.add_note("secret")
+	if mag != 40:
+		Meta.add_note("mag")
+	if typ in ["combat", "elite", "treasure", "mutagen"] and (rng.randf() < 0.45 or Run.bsl >= 4):
+		ev_timer = rng.randf_range(5.0, 10.0)
 	queue_redraw()
 
 
@@ -152,9 +184,20 @@ func _random_spawn_pos(min_dist: float) -> Vector2:
 	return Vector2(0, -radius * 0.5)
 
 
+## Faktoren der gewählten Vergrößerung (10×: viele kleine Zellen, 100×: wenige riesige).
+func mag_k(what: String) -> float:
+	var tbl := {
+		10: {"count": 1.5, "scale": 0.8, "hp": 0.65, "dmg": 0.9, "reward": 0.85, "radius": 1.12},
+		40: {"count": 1.0, "scale": 1.0, "hp": 1.0, "dmg": 1.0, "reward": 1.0, "radius": 1.0},
+		100: {"count": 0.55, "scale": 1.3, "hp": 1.9, "dmg": 1.2, "reward": 1.6, "radius": 0.85},
+	}
+	return float(tbl.get(mag, tbl[40])[what])
+
+
 func _enemy_opts() -> Dictionary:
-	return {"hp_mult": 0.4 + diff * 0.13, "dmg_mult": 0.55 + diff * 0.1, "speed_mult": 0.78,
-		"spawn_delay": 0.8 + rng.randf() * 0.7}
+	return {"hp_mult": (0.4 + diff * 0.13) * Run.bsl_hp() * mag_k("hp"), "dmg_mult": (0.55 + diff * 0.1) * Run.bsl_dmg() * mag_k("dmg"),
+		"speed_mult": 0.78, "spawn_delay": 0.8 + rng.randf() * 0.7, "scale": mag_k("scale"),
+		"regen_pct": 0.02 if curse == "regen" else 0.0}
 
 
 func _spawn_enemy(d: CellDesign, pos: Vector2, extra: Dictionary = {}) -> Cell:
@@ -170,8 +213,8 @@ func _spawn_enemy(d: CellDesign, pos: Vector2, extra: Dictionary = {}) -> Cell:
 
 
 func _spawn_wave(count_mult: float) -> void:
-	var n := int(round((2.5 + diff * 0.45) * count_mult + rng.randf_range(0.0, 1.2)))
-	n = clampi(n, 2, 12)
+	var n := int(round((2.5 + diff * 0.45) * count_mult * mag_k("count") + rng.randf_range(0.0, 1.2)))
+	n = clampi(n, 2, 16)
 	if info["type"] == "treasure":
 		n = maxi(2, n / 2)
 	for i in n:
@@ -201,7 +244,7 @@ func spawn_role_enemy(role: String, pos: Vector2, extra: Dictionary = {}) -> Cel
 	var o := _enemy_opts()
 	o["hp_mult"] = float(o["hp_mult"]) * float(rd.get("hp", 1.0)) * float(extra.get("hp_scale", 1.0))
 	o["speed_mult"] = float(o["speed_mult"]) * float(rd.get("speed", 1.0))
-	o["scale"] = float(rd.get("scale", 1.0)) * float(extra.get("scale_mult", 1.0))
+	o["scale"] = float(rd.get("scale", 1.0)) * float(extra.get("scale_mult", 1.0)) * mag_k("scale")
 	o["role"] = role
 	o["name"] = d.cell_name
 	for k in extra:
@@ -284,6 +327,15 @@ func _setup_hub() -> void:
 	_fill_shop()
 
 
+func _setup_merchant() -> void:
+	main.hud.toast("Tauschprobe – ein Kollege bietet Teile an", Color(1.0, 0.85, 0.5))
+	Meta.add_note("merchant")
+	if Meta.has_upgrade("reroll"):
+		var rr := _add_interactable("reroll", Vector2(0, -200), "Neu würfeln", "Auslage tauschen", {}, Color(1.0, 0.7, 0.3))
+		rr.price = 20
+	_fill_shop()
+
+
 func _fill_shop() -> void:
 	for it in shop_items:
 		if is_instance_valid(it):
@@ -325,6 +377,7 @@ func _process(delta: float) -> void:
 	if ended:
 		return
 	_check_waves(delta)
+	_tick_events(delta)
 	_check_interact()
 	_boss_logic()
 	if cleared and Input.is_action_just_pressed("next_sample"):
@@ -380,6 +433,33 @@ func _on_cleared() -> void:
 		_add_interactable("chest", Vector2(-160, 80), "Zyste", "2 Teile", {}, Color(1.0, 0.85, 0.3))
 	if typ == "mutagen":
 		_add_interactable("mutagen", Vector2(160, 80), "Mutagen", "Teil-Mutation", {}, Color(0.9, 0.4, 1.0))
+	var n_rew := 2 if curse != "" else 1
+	if info.has("reward"):
+		for k in n_rew:
+			_grant_reward(str(info["reward"]))
+	if info.get("secret", false):
+		_spawn_part_pickup(PartDB.roll_part(rng, diff + 2.0, Meta.luck(), 2), Vector2(0, 120))
+	curse = "" if curse == "spores" else curse
+	ev = {}
+	stain_t = 0.0
+	temp_speed = 1.0
+	event_label = ""
+
+
+func _grant_reward(kind: String) -> void:
+	var pos := Vector2(rng.randf_range(-120, 120), 110)
+	match kind:
+		"bio":
+			for i in 10:
+				_spawn_pickup("bio", pos, 2 + int(diff * 0.4))
+		"dna":
+			for i in 4:
+				_spawn_pickup("dna", pos, 2 + int(diff * 0.3))
+		"part":
+			_spawn_part_pickup(PartDB.roll_part(rng, diff + 1.0, Meta.luck(), 1), pos)
+		"heal":
+			for i in 3:
+				_spawn_pickup("heal", pos, 1)
 
 
 func _check_interact() -> void:
@@ -406,7 +486,7 @@ func _interact(it: Interactable) -> void:
 		"evo":
 			if it.data.get("heal", false):
 				it.data["heal"] = false
-				player.heal(player.max_hp * 0.25)
+				player.heal(player.max_hp * (0.125 if Run.bsl >= 4 else 0.25))
 				it.sub = ""
 				fx.ring(player.position, 120.0, Color(0.5, 2.0, 1.2), 0.6)
 			main.open_editor()
@@ -452,7 +532,7 @@ func _remove_interactable(it: Interactable) -> void:
 
 
 func _boss_logic() -> void:
-	if boss == null or not is_instance_valid(boss) or boss.dead:
+	if boss == null or not is_instance_valid(boss) or boss.dead or boss.boss_def != "":
 		return
 	var ratio: float = boss.hp / boss.max_hp
 	if (boss_phase == 0 and ratio < 0.66) or (boss_phase == 1 and ratio < 0.33):
@@ -619,6 +699,138 @@ func spawn_host(hinfo: Dictionary, owner_cell) -> void:
 	fx.ring(c2.position, 50.0, Color(1.6, 0.6, 2.2), 0.5)
 
 
+# ------------------------------------------------------------------ Laborereignisse
+
+const EVENT_NAMES := {"stain": "Gram-Färbung", "pipette": "Pipette", "uv": "UV-Lampe", "temp": "Temperatur"}
+
+
+func _start_event() -> void:
+	var kinds := ["stain", "pipette", "uv", "temp"]
+	var k: String = kinds[rng.randi() % kinds.size()]
+	ev = {"k": k, "t": 0.0}
+	Meta.add_note("event_" + k)
+	match k:
+		"stain":
+			ev["dur"] = 12.0
+			stain_t = 12.0
+			event_label = "Gram-Färbung: gefärbte Gegner nehmen +25 % Schaden"
+		"pipette":
+			var pp: Vector2 = player.position + Vector2.from_angle(rng.randf() * TAU) * rng.randf_range(60.0, 200.0)
+			ev["p"] = pp.limit_length(radius - 150.0)
+			ev["mode"] = "suck" if rng.randf() < 0.6 else "drop"
+			ev["dur"] = 4.2
+			event_label = "Pipette: " + ("Absaugen! Weg vom Schatten!" if ev["mode"] == "suck" else "frisches Nährmedium")
+		"uv":
+			ev["a"] = rng.randf() * TAU
+			ev["dur"] = 9.0
+			ev["dose"] = 0.0
+			ev["tick"] = 0.0
+			event_label = "UV-Lampe: Lichtstreifen meiden (oder mutieren …)"
+		"temp":
+			var warm := rng.randf() < 0.5
+			ev["warm"] = warm
+			ev["dur"] = 15.0
+			temp_speed = 1.3 if warm else 0.7
+			event_label = "Brutschrank-Störung: " + ("Hitze, alle Zellen schneller" if warm else "Kälte, alle Zellen träger")
+	main.hud.toast("Laborereignis: " + EVENT_NAMES[k], Color(0.9, 0.85, 1.0))
+	Sfx.play("warn", -2.0)
+
+
+func _tick_events(delta: float) -> void:
+	stain_t = maxf(0.0, stain_t - delta)
+	if curse == "spores" and not cleared:
+		curse_t -= delta
+		if curse_t <= 0.0:
+			curse_t = 4.0
+			spawn_mine(Vector2.from_angle(rng.randf() * TAU) * rng.randf_range(0.0, radius * 0.8), 1, 10.0 + diff * 2.0, null)
+	if ev_timer > 0.0 and not cleared:
+		ev_timer -= delta
+		if ev_timer <= 0.0:
+			_start_event()
+	if ev.is_empty():
+		return
+	ev["t"] = float(ev["t"]) + delta
+	var et: float = ev["t"]
+	match ev["k"]:
+		"pipette":
+			var pp: Vector2 = ev["p"]
+			if et > 1.6 and et < 4.0 and ev["mode"] == "suck":
+				for c in cells:
+					var to: Vector2 = pp - c.position
+					if to.length() < 260.0 and to.length() > 4.0:
+						c.vel += to.normalized() * 900.0 * delta / c.mass_k()
+			if et >= 1.6 and not ev.get("dropped", false) and ev["mode"] == "drop":
+				ev["dropped"] = true
+				for i in 8:
+					_spawn_pickup("bio", pp, 2 + int(diff * 0.3))
+				for i in 2:
+					_spawn_pickup("heal", pp, 1)
+				fx.ring(pp, 120.0, Color(0.6, 2.0, 1.4), 0.6)
+			if et >= 4.0 and not ev.get("hit", false) and ev["mode"] == "suck":
+				ev["hit"] = true
+				fx.ring(pp, 90.0, Color(2.0, 1.8, 1.6), 0.5)
+				for c in cells.duplicate():
+					if c.position.distance_to(pp) < 90.0 + c.radius:
+						c.take_damage(15.0 + diff * 3.0, null, false, false, false, "area")
+		"uv":
+			var n := Vector2.from_angle(float(ev["a"]))
+			var off: float = lerpf(-radius, radius, et / float(ev["dur"]))
+			ev["tick"] = float(ev["tick"]) - delta
+			var tick: bool = float(ev["tick"]) <= 0.0
+			if tick:
+				ev["tick"] = 0.25
+			for c in cells.duplicate():
+				if absf(c.position.dot(n) - off) < 60.0 + c.radius * 0.5:
+					if tick:
+						c.take_damage((8.0 + diff) * 0.25, null, false, false, true, "area")
+					if c == player:
+						ev["dose"] = float(ev["dose"]) + delta
+						if float(ev["dose"]) >= 1.5 and not ev.get("mutated", false):
+							ev["mutated"] = true
+							main.hud.toast("UV-Mutation! " + Run.mutate_random(), Color(0.9, 0.7, 1.0))
+							player.refresh_stats()
+	if et >= float(ev["dur"]):
+		if ev["k"] == "temp":
+			temp_speed = 1.0
+		ev = {}
+		event_label = ""
+
+
+func _draw_events() -> void:
+	if stain_t > 0.0:
+		var a: float = minf(1.0, stain_t / 2.0) * 0.08
+		draw_circle(Vector2.ZERO, radius, Color(0.55, 0.15, 0.85, a))
+		var wave: float = 12.0 - stain_t
+		if wave < 1.5:
+			draw_arc(Vector2.ZERO, radius * wave / 1.5, 0, TAU, 96, Color(1.2, 0.4, 2.0, 0.5), 18.0, true)
+	if ev.is_empty():
+		return
+	var et: float = ev["t"]
+	match ev["k"]:
+		"pipette":
+			var pp: Vector2 = ev["p"]
+			if et < 1.6:
+				var k: float = et / 1.6
+				draw_circle(pp, 260.0 * (1.2 - k * 0.2), Color(0, 0, 0, 0.12 + k * 0.15))
+				draw_arc(pp, 90.0, 0, TAU, 40, Color(2.0, 1.8, 1.6, 0.3 + k * 0.5), 3.0, true)
+			elif ev["mode"] == "suck" and et < 4.0:
+				for r2 in 4:
+					var rr: float = fposmod(260.0 - (et * 300.0 + r2 * 65.0), 260.0)
+					draw_arc(pp, rr, 0, TAU, 40, Color(0.8, 0.95, 1.2, 0.35), 2.0, true)
+				draw_circle(pp, 30.0, Color(0.9, 0.95, 1.0, 0.4))
+		"uv":
+			var n := Vector2.from_angle(float(ev["a"]))
+			var off: float = lerpf(-radius, radius, et / float(ev["dur"]))
+			var tang := n.orthogonal() * radius * 1.2
+			var c := n * off
+			var band := PackedVector2Array([c - tang - n * 60.0, c + tang - n * 60.0, c + tang + n * 60.0, c - tang + n * 60.0])
+			draw_colored_polygon(band, Color(0.75, 0.5, 2.0, 0.16))
+			draw_line(c - tang, c + tang, Color(1.4, 1.0, 2.4, 0.5), 3.0, true)
+		"temp":
+			var col := Color(1.0, 0.35, 0.15, 0.07) if ev["warm"] else Color(0.3, 0.6, 1.0, 0.08)
+			draw_circle(Vector2.ZERO, radius, col)
+
+
 ## Kurzes Einfrieren bei wuchtigen Treffern (Hitstop).
 func hitstop(dur: float) -> void:
 	if Engine.time_scale < 1.0 or ended:
@@ -692,7 +904,7 @@ func _spawn_pickup(kind: String, pos: Vector2, value: int) -> void:
 	var p := Pickup.new()
 	p.arena = self
 	p.kind = kind
-	p.value = value
+	p.value = maxi(1, int(round(value * (reward_mult if kind in ["bio", "dna"] else 1.0))))
 	p.position = pos
 	p.vel = Vector2.from_angle(rng.randf() * TAU) * rng.randf_range(60.0, 220.0)
 	p.z_index = -1
@@ -806,6 +1018,7 @@ func _draw() -> void:
 		for bl in sp["b"]:
 			draw_circle((sp["p"] as Vector2) + (bl[0] as Vector2), float(bl[1]), Color(sc.r * 0.7, sc.g * 0.7, sc.b * 0.7, sa * 0.45))
 			draw_circle((sp["p"] as Vector2) + (bl[0] as Vector2) * 0.95, float(bl[1]) * 0.5, Color(sc.r, sc.g, sc.b, sa * 0.3))
+	_draw_events()
 	# Außerhalb der Schale: dunkler Labortisch
 	draw_arc(Vector2.ZERO, radius + 1000.0, 0, TAU, 160, Color(0.015, 0.02, 0.03), 1900.0)
 	# Glasrand der Petrischale

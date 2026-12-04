@@ -15,6 +15,7 @@ var fade: ColorRect
 var lab: LabTable = null
 var mitosis_box: Control = null
 var mitosis_cards: Array = []
+var chosen_bsl := 1
 var transitioning := false
 
 
@@ -318,6 +319,7 @@ func show_start_select() -> void:
 	var outer := VBoxContainer.new()
 	outer.add_theme_constant_override("separation", 14)
 	cc.add_child(outer)
+	outer.add_theme_constant_override("separation", 10)
 	_label(outer, "Wähle deinen Mikroorganismus", 32, Color(0.45, 1.0, 0.9))
 	var hb := HBoxContainer.new()
 	hb.add_theme_constant_override("separation", 18)
@@ -335,9 +337,40 @@ func show_start_select() -> void:
 	if locked_row.get_child_count() > 0:
 		_label(outer, "Noch unentdeckt", 20, Color(0.6, 0.65, 0.75))
 		outer.add_child(locked_row)
-	var back := _btn(outer, "Zurück", show_main_menu)
-	back.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
-	back.custom_minimum_size = Vector2(220, 44)
+	# Biosicherheitsstufe (unten neben „Zurück“)
+	chosen_bsl = clampi(chosen_bsl, 1, Meta.bsl_max())
+	var bdesc := _label(outer, "", 14, Color(0.8, 0.75, 0.6))
+	outer.move_child(bdesc, 1)
+	var brow := HBoxContainer.new()
+	brow.alignment = BoxContainer.ALIGNMENT_CENTER
+	brow.add_theme_constant_override("separation", 12)
+	outer.add_child(brow)
+	var bl := Label.new()
+	bl.add_theme_font_size_override("font_size", 18)
+	bl.add_theme_color_override("font_color", Color(1.0, 0.8, 0.45))
+	var upd := func():
+		Run.bsl = chosen_bsl
+		bl.text = "%s  (DNA ×%.2f)" % [Run.bsl_name(), Run.bsl_dna_mult()]
+		bdesc.text = "Biosicherheitsstufe %s: %s%s" % [Run.bsl_name(), Run.bsl_text(chosen_bsl), "" if Meta.bsl_max() > chosen_bsl else "  ·  Ein Sieg schaltet die nächste Stufe frei."]
+	var back := _btn(brow, "Zurück", show_main_menu)
+	back.custom_minimum_size = Vector2(200, 44)
+	var spacer := Control.new()
+	spacer.custom_minimum_size = Vector2(40, 0)
+	brow.add_child(spacer)
+	var minus := Button.new()
+	minus.text = "  −  "
+	minus.pressed.connect(func():
+		chosen_bsl = maxi(1, chosen_bsl - 1)
+		upd.call())
+	var plus := Button.new()
+	plus.text = "  +  "
+	plus.pressed.connect(func():
+		chosen_bsl = mini(Meta.bsl_max(), chosen_bsl + 1)
+		upd.call())
+	brow.add_child(minus)
+	brow.add_child(bl)
+	brow.add_child(plus)
+	upd.call()
 
 
 func _arch_card(parent: Control, aid: String, a: Dictionary) -> void:
@@ -390,7 +423,7 @@ func show_genlab() -> void:
 	cc.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	root.add_child(cc)
 	var panel := PanelContainer.new()
-	panel.custom_minimum_size = Vector2(1150, 760)
+	panel.custom_minimum_size = Vector2(1480, 780)
 	cc.add_child(panel)
 	var outer := VBoxContainer.new()
 	outer.add_theme_constant_override("separation", 12)
@@ -423,7 +456,14 @@ func show_genlab() -> void:
 		_shop_row(col2, def["name"], pdesc, cost, Meta.part_unlocked(id), func():
 			if Meta.buy_part(id):
 				show_genlab())
-	var info := "Evolutionsteile entstehen nur durch Fusion. Boss-Teile erbeutest du ausschließlich von ihren Bossen."
+	# Spalte 3: Notizen
+	var col3 := _scroll_column(hb, "Notizen (%d / %d)" % [(Meta.data.get("notes", []) as Array).size(), Meta.NOTES.size()])
+	for nid in Meta.data.get("notes", []):
+		var nl := _label(col3, "• " + str(Meta.NOTES.get(nid, "")), 14, Color(0.75, 0.88, 0.8), false)
+		nl.custom_minimum_size = Vector2(300, 0)
+	if (Meta.data.get("notes", []) as Array).is_empty():
+		_label(col3, "Noch keine Einträge.", 14, Color(0.5, 0.6, 0.65), false)
+	var info := "Evolutionsteile entstehen nur durch Fusion. Boss-Teile erbeutest du ausschließlich von ihren Bossen. Höchste freigeschaltete Biosicherheitsstufe: BSL-%d." % Meta.bsl_max()
 	_label(outer, info, 14, Color(0.6, 0.7, 0.8))
 	var back := _btn(outer, "Zurück", show_main_menu)
 	back.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
@@ -515,7 +555,8 @@ func show_archive() -> void:
 # ------------------------------------------------------------------ Lauf
 
 func start_run(sid: String) -> void:
-	Run.new_run(sid)
+	Run.new_run(sid, chosen_bsl)
+	Meta.add_note("start")
 	_clear_ui()
 	_remove_backdrop()
 	fade.color.a = 1.0
@@ -526,6 +567,9 @@ func _enter_room(info: Dictionary) -> void:
 	if arena != null and is_instance_valid(arena):
 		arena.queue_free()
 	Run.current = info
+	Run.update_pressure()
+	if not Run.pressure.is_empty():
+		Meta.add_note("pressure")
 	Engine.time_scale = 1.0
 	Sfx.set_medium(info["biome"])
 	match info["type"]:
@@ -707,16 +751,15 @@ func on_player_died() -> void:
 	if not Run.active:
 		return
 	var design: CellDesign = Run.design
-	var dna: int = Run.dna
 	Run.end_run(false)
-	_show_end(false, design, dna)
+	Meta.add_note("death")
+	_show_end(false, design, Run.dna)
 
 
 func on_victory() -> void:
 	var design: CellDesign = Run.design
-	var dna: int = Run.dna
 	Run.end_run(true)
-	_show_end(true, design, dna)
+	_show_end(true, design, Run.dna)
 
 
 func _show_end(victory: bool, design: CellDesign, dna: int) -> void:

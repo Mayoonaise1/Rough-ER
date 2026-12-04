@@ -15,6 +15,8 @@ var anim := 0.0
 var done := false
 var t := 0.0
 var rng := RandomNumberGenerator.new()
+var mag := 40
+const MAGS := [10, 40, 100]
 
 
 func setup(p_main, exits: Array) -> void:
@@ -39,7 +41,7 @@ func _make_dish(info: Dictionary, i: int) -> Dictionary:
 		"elite":
 			n_small = 2
 			previews.append({"d": PartDB.gen_enemy_design(biome_id, diff + 2.0, rng, 4), "p": Vector2(0, -10), "s": 0.9, "rot": rng.randf() * TAU})
-		"treasure", "mutagen":
+		"treasure", "mutagen", "merchant":
 			n_small = 2
 		"boss":
 			previews.append({"d": PartDB.gen_boss_design(biome_id, diff, rng), "p": Vector2.ZERO, "s": 0.75, "rot": rng.randf() * TAU})
@@ -54,7 +56,15 @@ func _make_dish(info: Dictionary, i: int) -> Dictionary:
 	var title := "Probe %d-%s" % [int(info.get("segment", 0)) + 1, LETTERS[i % LETTERS.size()]]
 	var line2: String = "Nährmedium: " + str(b.get("medium", b["name"]))
 	var line3: String = "%s · %s" % [Arena.TYPE_NAMES[typ], Arena.TYPE_SUBS[typ]]
+	var line4 := ""
 	var label_col := Color(0.93, 0.9, 0.78)
+	if info.has("reward"):
+		line3 = "%s · Belohnung: %s" % [Arena.TYPE_NAMES[typ], Run.REWARD_NAMES[info["reward"]]]
+	if info.has("curse"):
+		line4 = "KONTAMINIERT (%s) · Beute ×2" % Run.CURSE_SHORT[info["curse"]]
+		label_col = Color(1.0, 0.8, 0.88)
+	if typ == "merchant":
+		label_col = Color(0.95, 0.88, 0.6)
 	if typ == "boss":
 		title = "AUFFÄLLIG! " + title
 		line3 = "%s · %s" % [b["boss"], Arena.TYPE_SUBS[typ]]
@@ -69,8 +79,15 @@ func _make_dish(info: Dictionary, i: int) -> Dictionary:
 		label_col = Color(1.0, 0.9, 0.6)
 	elif typ == "elite":
 		label_col = Color(1.0, 0.9, 0.62)
+	if info.get("secret", false):
+		title = "Probe ???"
+		line2 = "Etikett unleserlich"
+		line3 = "Inhalt unbekannt · Bonus-Beute"
+		line4 = ""
+		label_col = Color(0.8, 0.8, 0.85)
+		previews = []
 	return {"info": info, "typ": typ, "biome": b, "previews": previews, "blotches": blotches,
-		"title": title, "line2": line2, "line3": line3, "label_col": label_col,
+		"title": title, "line2": line2, "line3": line3, "line4": line4, "label_col": label_col, "secret": info.get("secret", false),
 		"focus": 0.0, "alpha": 1.0, "tilt": rng.randf_range(-0.06, 0.06), "pos": Vector2.ZERO, "scale": 1.0}
 
 
@@ -93,6 +110,11 @@ func _gui_input(event: InputEvent) -> void:
 			if (event.position as Vector2).distance_to(dishes[i]["pos"]) < DISH_R * 1.1:
 				hovered = i
 	elif event is InputEventMouseButton and event.pressed and event.button_index == MOUSE_BUTTON_LEFT:
+		for k in MAGS.size():
+			if (event.position as Vector2).distance_to(_mag_pos(k)) < 30.0:
+				_set_mag(MAGS[k])
+				accept_event()
+				return
 		if hovered >= 0:
 			_choose(hovered)
 		accept_event()
@@ -101,6 +123,9 @@ func _gui_input(event: InputEvent) -> void:
 func _unhandled_input(event: InputEvent) -> void:
 	# Controller / Pfeiltasten: Schale wählen und bestätigen
 	if chosen >= 0 or event is InputEventKey:
+		return
+	if event.is_action_pressed("next_sample"):
+		_set_mag(MAGS[(MAGS.find(mag) + 1) % MAGS.size()])
 		return
 	if event.is_action_pressed("ui_right") or event.is_action_pressed("ui_down"):
 		hovered = (hovered + 1) % dishes.size()
@@ -112,6 +137,9 @@ func _unhandled_input(event: InputEvent) -> void:
 
 func _unhandled_key_input(event: InputEvent) -> void:
 	if chosen < 0 and event is InputEventKey and event.pressed:
+		if event.keycode == KEY_M:
+			_set_mag(MAGS[(MAGS.find(mag) + 1) % MAGS.size()])
+			return
 		if event.keycode in [KEY_RIGHT, KEY_DOWN]:
 			hovered = (hovered + 1) % dishes.size()
 			return
@@ -128,8 +156,20 @@ func _unhandled_key_input(event: InputEvent) -> void:
 		_choose(k)
 
 
+func _mag_pos(k: int) -> Vector2:
+	return Vector2(size.x * 0.5 + 150.0 + k * 70.0, size.y * 0.09)
+
+
+func _set_mag(m: int) -> void:
+	mag = m
+	Sfx.play("ui")
+
+
 func _choose(i: int) -> void:
 	Sfx.play("ui")
+	var inf: Dictionary = dishes[i]["info"]
+	if inf["type"] in ["combat", "elite", "treasure", "mutagen"]:
+		inf["mag"] = mag
 	chosen = i
 	anim = 0.0
 
@@ -202,8 +242,26 @@ func _draw() -> void:
 	_text(Vector2(40, 112), "%s · Leben %s · Biomasse %d · DNA %d · Teile %d/%d" % [Run.design.cell_name,
 		"voll" if Run.hp < 0.0 else str(int(Run.hp)), Run.biomass, Run.dna, Run.design.count_parts(), Run.capacity()],
 		15, Color(0.6, 0.7, 0.8), false)
-	_text(Vector2(w * 0.5, h - 28), "Maus über eine Schale: scharfstellen · Klick oder Taste 1–%d: unters Mikroskop" % dishes.size(),
+	_text(Vector2(w * 0.5, h - 28), "Maus über eine Schale: scharfstellen · Klick oder Taste 1–%d: unters Mikroskop · M / Klick aufs Objektiv: Vergrößerung" % dishes.size(),
 		14, Color(0.55, 0.65, 0.75, 0.8))
+	_text(Vector2(40, 136), "%s · %s" % [Run.bsl_name(), Run.bsl_text(Run.bsl)], 13, Color(1.0, 0.8, 0.45, 0.8), false)
+	var pt := Run.pressure_text()
+	if pt != "":
+		_text(Vector2(40, 158), pt, 14, Color(1.0, 0.65, 0.4), false)
+	var notes: Array = Meta.data.get("notes", [])
+	if not notes.is_empty():
+		var nid: String = notes[notes.size() - 1]
+		_text(Vector2(w - 420, 52), "Laborjournal, Notiz %d:" % notes.size(), 14, Color(0.6, 0.75, 0.7), false)
+		_note_lines(Vector2(w - 420, 74), str(Meta.NOTES.get(nid, "")))
+	# Objektivrevolver
+	for k in MAGS.size():
+		var mp := _mag_pos(k)
+		var on: bool = MAGS[k] == mag
+		draw_circle(mp, 26.0, Color(0.25, 0.27, 0.3) if not on else Color(0.3, 0.55, 0.55))
+		draw_arc(mp, 26.0, 0, TAU, 32, Color(0.5, 1.0, 0.9, 0.9) if on else Color(0.5, 0.55, 0.6, 0.6), 2.0, true)
+		_text(mp + Vector2(0, 6), "%d×" % MAGS[k], 16, Color(0.9, 1.0, 1.0) if on else Color(0.6, 0.65, 0.7))
+	var mdesc := {10: "10×: viele kleine Zellen, etwas weniger Beute", 40: "40×: Standard", 100: "100×: wenige riesige Zellen, +60 % Beute"}
+	_text(_mag_pos(1) + Vector2(0, 50), mdesc[mag], 13, Color(0.6, 0.85, 0.85))
 	# Schalen: die gewählte zuletzt (liegt oben)
 	var order: Array = range(dishes.size())
 	if chosen >= 0:
@@ -215,6 +273,23 @@ func _draw() -> void:
 		var p2: float = clampf((anim - 0.75) / 0.45, 0.0, 1.0)
 		var bgc: Color = dishes[chosen]["biome"]["bg"]
 		draw_rect(Rect2(0, 0, w, h), Color(bgc.r, bgc.g, bgc.b, p2))
+
+
+func _note_lines(pos: Vector2, txt: String) -> void:
+	var words := txt.split(" ")
+	var line := ""
+	var y := pos.y
+	var font := ThemeDB.fallback_font
+	for wd in words:
+		var tl := (line + " " + wd).strip_edges()
+		if font.get_string_size(tl, HORIZONTAL_ALIGNMENT_LEFT, -1, 13).x > 380.0:
+			_text(Vector2(pos.x, y), line, 13, Color(0.75, 0.85, 0.8, 0.85), false)
+			y += 17.0
+			line = wd
+		else:
+			line = tl
+	if line != "":
+		_text(Vector2(pos.x, y), line, 13, Color(0.75, 0.85, 0.8, 0.85), false)
 
 
 func _draw_dish(d: Dictionary) -> void:
@@ -251,6 +326,16 @@ func _draw_dish(d: Dictionary) -> void:
 		"victory":
 			for k in 4:
 				draw_circle(c, (90.0 - k * 20.0) * sc, Color(1.6, 1.3, 0.5, 0.12 * a))
+		"merchant":
+			for k in 4:
+				var mp2 := c + Vector2(-54 + k * 36, 30) * sc
+				draw_rect(Rect2(mp2 - Vector2(12, 12) * sc, Vector2(24, 24) * sc), Color(1.0, 0.85, 0.4, 0.5 * a))
+	if d["secret"]:
+		_text(c + Vector2(0, 26) * sc, "?", int(70 * sc), Color(0.9, 0.9, 1.0, 0.6 * a))
+	if d["info"].has("curse"):
+		for k in 3:
+			var ca: float = t * 0.5 + k * TAU / 3.0
+			draw_arc(c, r * 0.82, ca, ca + 0.7, 16, Color(1.6, 0.3, 0.9, 0.5 * a), 6.0 * sc, true)
 	for pv in d["previews"]:
 		var pd: CellDesign = pv["d"]
 		var ps: float = float(pv["s"]) * sc
@@ -273,8 +358,9 @@ func _draw_dish(d: Dictionary) -> void:
 		draw_set_transform(lp, float(d["tilt"]), Vector2.ONE)
 		var lw := 310.0
 		var lc: Color = d["label_col"]
-		draw_rect(Rect2(-lw * 0.5 + 3, -26 + 4, lw, 72), Color(0, 0, 0, 0.3 * a))
-		draw_rect(Rect2(-lw * 0.5, -26, lw, 72), Color(lc.r, lc.g, lc.b, a))
+		var lh := 72.0 if d["line4"] == "" else 92.0
+		draw_rect(Rect2(-lw * 0.5 + 3, -26 + 4, lw, lh), Color(0, 0, 0, 0.3 * a))
+		draw_rect(Rect2(-lw * 0.5, -26, lw, lh), Color(lc.r, lc.g, lc.b, a))
 		draw_rect(Rect2(-lw * 0.5 - 8, -30, 36, 14), Color(1, 1, 0.9, 0.35 * a))
 		draw_rect(Rect2(lw * 0.5 - 28, -30, 36, 14), Color(1, 1, 0.9, 0.35 * a))
 		var ink := Color(0.12, 0.13, 0.22, a)
@@ -282,4 +368,6 @@ func _draw_dish(d: Dictionary) -> void:
 		_text(Vector2(0, -4), d["title"], 18, ink2)
 		_text(Vector2(0, 17), d["line2"], 13, ink)
 		_text(Vector2(0, 36), d["line3"], 13, ink2)
+		if d["line4"] != "":
+			_text(Vector2(0, 56), d["line4"], 12, Color(0.6, 0.05, 0.35, a))
 		draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
