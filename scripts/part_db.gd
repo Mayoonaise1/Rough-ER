@@ -207,6 +207,53 @@ var PARTS := {
 			"energy": 3.0, "poison": 0.0, "slow": 0.0, "homing": false, "radial": false, "life": 0.9, "size": 4.0},
 		"stats": {"crit": 15.0}, "mass": 0.5},
 
+	# ---------- Weitere Fusionsteile ----------
+	"grab_arm": {"arch": ["amoebe"], "name": "Fangarm", "desc": "[LMT] Langer Plasmaarm, der Beute zu dir heranzieht.",
+		"cat": "weapon", "col": Color(1.0, 0.6, 0.9), "shape": "tentacle", "unlock": -2,
+		"weapon": {"type": "melee", "dmg": 22.0, "cd": 0.5, "range": 72.0, "arc": 1.6, "heal": 0.1, "knock": -220.0},
+		"stats": {"omni": 10.0}, "mass": 0.9},
+	"digest_maw": {"arch": ["amoebe"], "name": "Verdauungsschlund", "desc": "[LMT] Ätzender Biss: heilt stark und vergiftet.",
+		"cat": "weapon", "col": Color(0.95, 0.4, 0.95), "shape": "mouth", "unlock": -2,
+		"weapon": {"type": "melee", "dmg": 26.0, "cd": 0.55, "range": 40.0, "arc": 1.5, "heal": 0.5, "knock": 160.0, "poison": 6.0},
+		"stats": {"kill_heal": 4.0}, "mass": 0.8},
+	"giant_vac": {"arch": ["amoebe"], "name": "Riesenvakuole", "desc": "Verschlingt fast alles und verdaut es restlos.",
+		"cat": "utility", "col": Color(1.0, 0.8, 0.45), "shape": "vacuole", "unlock": -2,
+		"stats": {"engulf_pct": 22.0, "digest_heal": 80.0, "hp": 15.0}, "mass": 0.8},
+	"plasma_armor": {"arch": ["amoebe"], "name": "Plasmapanzer", "desc": "Dicke, zähe Plasmaschicht mit ätzender Oberfläche.",
+		"cat": "defense", "col": Color(1.0, 0.55, 0.45), "shape": "ecto", "unlock": -2,
+		"stats": {"hp": 60.0, "regen": 1.5, "thorns": 6.0}, "mass": 1.6},
+	"virion_swarm": {"arch": ["virus"], "name": "Virionschwarm", "desc": "[LMT] Drei zielsuchende Virionen auf einmal.",
+		"cat": "weapon", "col": Color(0.95, 0.55, 1.0), "shape": "virion", "unlock": -2,
+		"weapon": {"type": "shooter", "dmg": 5.0, "cd": 0.6, "speed": 480.0, "count": 3, "spread": 0.4, "pierce": 0,
+			"energy": 5.0, "poison": 0.0, "slow": 0.0, "homing": true, "radial": false, "life": 1.4, "size": 5.0}, "mass": 0.6},
+	"fusion_prot": {"arch": ["virus"], "name": "Fusionsprotein", "desc": "Verschmilzt beim Rammen mit der Membran des Ziels.",
+		"cat": "weapon", "col": Color(1.0, 0.4, 0.7), "shape": "spikeprot", "unlock": -2,
+		"weapon": {"type": "spike", "dmg": 20.0}, "stats": {"infect_amp": 10.0}, "mass": 0.4},
+	"icosa": {"arch": ["virus"], "name": "Ikosaeder-Panzer", "desc": "Perfekt geschlossenes Kapsid: Panzerung und Dornen.",
+		"cat": "defense", "col": Color(0.75, 0.75, 1.0), "shape": "capsomer", "unlock": -2,
+		"stats": {"armor": 7.0, "thorns": 8.0, "hp": 20.0}, "mass": 1.0},
+	"provirus": {"arch": ["virus"], "name": "Provirus", "desc": "Schreibt sich ins Wirtsgenom: viele, starke Wirte.",
+		"cat": "utility", "col": Color(1.0, 0.5, 1.0), "shape": "rtase", "unlock": -2,
+		"stats": {"host_cap": 2.0, "host_pct": 40.0, "minion_kill": 10.0}, "mass": 0.5},
+	"multi_plasmid": {"arch": ["bakterie"], "name": "Multiresistenz-Plasmid", "desc": "Gesammelte Resistenzgene: Resistenzen wachsen rasend.",
+		"cat": "utility", "col": Color(0.3, 1.0, 0.9), "shape": "plasmid", "unlock": -2,
+		"stats": {"resist_gain": 120.0, "armor": 2.0, "dna_pct": 15.0}, "mass": 0.4},
+	"spore_coat": {"arch": ["bakterie"], "name": "Sporenhülle", "desc": "Überdauerungswand: rettet vor dem Tod, robust.",
+		"cat": "defense", "col": Color(0.95, 0.8, 0.5), "shape": "endospore", "unlock": -2,
+		"stats": {"cheat_death": 1.0, "hp": 40.0, "armor": 3.0}, "mass": 1.2},
+	"symbiont": {"name": "Symbiont", "desc": "Verschmolzene Kraftwerke: Regeneration, Energie und Tempo.",
+		"cat": "utility", "col": Color(0.7, 1.0, 0.4), "shape": "mito", "unlock": -2,
+		"stats": {"regen": 2.0, "energy_regen": 6.0, "rate_pct": 10.0}, "mass": 0.6},
+	"cilia_band": {"name": "Wimpernsaum", "desc": "Dichter Wimpernkranz: rasantes Rundum-Tempo und Wendigkeit.",
+		"cat": "move", "col": Color(0.5, 1.0, 1.0), "shape": "cilia", "unlock": -2,
+		"stats": {"omni": 55.0, "turn": 2.2, "dodge": 5.0}, "mass": 0.6},
+	"secretor": {"name": "Sekretionsapparat", "desc": "Fabrik und Packstation in einem: Schaden und Angriffstempo.",
+		"cat": "utility", "col": Color(1.0, 0.6, 0.5), "shape": "golgi", "unlock": -2,
+		"stats": {"dmg_pct": 15.0, "rate_pct": 15.0}, "mass": 0.6},
+	"ram": {"name": "Rammbock", "desc": "Gepanzerter Riesendorn: gewaltiger Rammschaden.",
+		"cat": "weapon", "col": Color(0.9, 0.5, 0.3), "shape": "lance", "unlock": -2,
+		"weapon": {"type": "spike", "dmg": 45.0}, "stats": {"armor": 4.0}, "mass": 2.0},
+
 	# ---------- Boss-Teile (nur von Bossen) ----------
 	"boss_tentacle": {"name": "Ur-Tentakel", "desc": "[LMT] Beute der Ur-Amöbe. Peitscht in riesigem Bogen und saugt Leben.",
 		"cat": "weapon", "col": Color(0.4, 1.0, 0.9), "shape": "tentacle", "unlock": -3, "boss": "ursuppe",
@@ -240,6 +287,20 @@ var RECIPES := {
 	"electro|jet": "plasma_jet",
 	"acid|spore": "spore_cloud",
 	"eye|needle": "sniper_eye",
+	"claw|pseudopod": "grab_arm",
+	"lyso|mouth": "digest_maw",
+	"food_vac|vacuole": "giant_vac",
+	"ecto|slime": "plasma_armor",
+	"spore|virion": "virion_swarm",
+	"spike|spikeprot": "fusion_prot",
+	"capsomer|wall": "icosa",
+	"mitosis|rtase": "provirus",
+	"efflux|plasmid": "multi_plasmid",
+	"endospore|wall": "spore_coat",
+	"chloro|mito": "symbiont",
+	"cilia|fin": "cilia_band",
+	"golgi|ribosome": "secretor",
+	"chitin|lance": "ram",
 }
 
 var BIOMES := {
@@ -650,6 +711,200 @@ func gen_enemy_design(biome_id: String, diff: float, rng: RandomNumberGenerator,
 		if n > 0 and ms != spot and d.can_place(ms.x, ms.y):
 			d.add_part(make_inst(id, int(inst["rarity"]), rng), ms.x, ms.y, CellDesign.mirror_rot(rot))
 			n -= 1
+	return d
+
+
+# ------------------------------------------------------------------ Gegnerrollen
+
+## Teile: [id, q, r, rot] (rot -1 = automatisch). "grow": Teile, die mit der Schwierigkeit dazukommen (gespiegelt).
+const ROLES := {
+	"rammer": {"name": "Rammer", "look": "rod", "speed": 1.15, "hp": 1.1,
+		"parts": [["spike", 1, 0, 0], ["wall", 1, -1, -1], ["wall", 0, 1, -1], ["flagellum", -1, 0, 3]],
+		"grow": ["wall", "flagellum", "chitin"], "upgrade": {"spike": "lance"}},
+	"sniper": {"name": "Scharfschütze", "look": "rod", "speed": 0.9, "hp": 0.8,
+		"parts": [["harpoon", 1, 0, 0], ["eye", 0, -1, -1], ["flagellum", -1, 0, 3]],
+		"grow": ["cilia", "slime", "eye"], "upgrade": {}},
+	"schwarm": {"name": "Schwärmer", "look": "round", "speed": 1.3, "hp": 0.32, "scale": 0.62, "group": 4,
+		"parts": [["spike", 1, 0, 0], ["cilia", -1, 0, 3]], "grow": [], "upgrade": {}},
+	"teiler": {"name": "Teiler", "look": "blob", "speed": 0.95, "hp": 1.1,
+		"parts": [["mouth", 1, 0, 0], ["pseudopod", -1, 0, 3], ["slime", 0, 1, -1], ["slime", 1, -1, -1]],
+		"grow": ["slime", "chloro"], "upgrade": {}},
+	"panzer": {"name": "Panzer", "look": "capsid", "speed": 0.62, "hp": 1.7,
+		"parts": [["mouth", 1, 0, 0], ["chitin", 1, -1, -1], ["chitin", 0, 1, -1], ["chitin", 2, -1, -1], ["chitin", 1, 1, -1], ["flagellum", -1, 0, 3]],
+		"grow": ["wall", "mito"], "upgrade": {}},
+	"heiler": {"name": "Heiler", "look": "round", "speed": 0.95, "hp": 0.9,
+		"parts": [["chloro", 0, -1, -1], ["chloro", -1, 1, -1], ["cilia", -1, 0, 3], ["spike", 1, 0, 0]],
+		"grow": ["slime", "chloro"], "upgrade": {}},
+	"faenger": {"name": "Fänger", "look": "blob", "speed": 0.9, "hp": 1.0,
+		"parts": [["stinger", 1, 0, 0], ["cilia", -1, 0, 3], ["wall", 0, 1, -1], ["wall", 1, -1, -1]],
+		"grow": ["cilia", "wall"], "upgrade": {}},
+	"minenleger": {"name": "Minenleger", "look": "round", "speed": 1.05, "hp": 0.9,
+		"parts": [["flagellum", -1, 0, 3], ["vacuole", 0, -1, -1], ["vacuole", -1, 1, -1], ["spike", 1, 0, 0]],
+		"grow": ["cilia", "slime"], "upgrade": {}},
+}
+
+## Welche Rollen in welchem Nährmedium vorkommen (Gewichte).
+const BIOME_ROLES := {
+	"ursuppe": {"rammer": 3, "schwarm": 3, "teiler": 2, "sniper": 1},
+	"schlot": {"rammer": 3, "panzer": 3, "minenleger": 3, "schwarm": 1},
+	"eis": {"sniper": 3, "faenger": 3, "panzer": 2, "schwarm": 1},
+	"saeure": {"teiler": 3, "minenleger": 2, "heiler": 2, "schwarm": 2, "sniper": 1},
+	"blut": {"heiler": 3, "faenger": 2, "teiler": 2, "rammer": 2, "schwarm": 2},
+	"kern": {"rammer": 2, "sniper": 2, "schwarm": 2, "teiler": 2, "panzer": 2, "heiler": 2, "faenger": 2, "minenleger": 2},
+}
+
+## Biom-Varianten: Namenspräfix, Zusatzwerte und Teiletausch.
+const BIOME_VARIANT := {
+	"ursuppe": {"prefix": "", "bonus": {}, "swap": {}},
+	"schlot": {"prefix": "Thermo-", "bonus": {"thorns": 3.0}, "swap": {"wall": "chitin", "spike": "lance"}},
+	"eis": {"prefix": "Kryo-", "bonus": {"dodge": 8.0}, "swap": {"harpoon": "needle", "cilia": "fin"}},
+	"saeure": {"prefix": "Säure-", "bonus": {"poison_pct": 50.0}, "swap": {"spike": "toxin", "mouth": "acid"}},
+	"blut": {"prefix": "Blut-", "bonus": {"lifesteal": 12.0}, "swap": {"mouth": "claw"}},
+	"kern": {"prefix": "Ur-", "bonus": {"armor": 3.0}, "swap": {}},
+}
+
+
+func pick_role(biome_id: String, rng: RandomNumberGenerator) -> String:
+	var w: Dictionary = BIOME_ROLES.get(biome_id, BIOME_ROLES["kern"])
+	var tot := 0.0
+	for k in w:
+		tot += float(w[k])
+	var r := rng.randf() * tot
+	for k in w:
+		r -= float(w[k])
+		if r <= 0.0:
+			return k
+	return w.keys()[0]
+
+
+func role_name(role: String, biome_id: String) -> String:
+	return str(BIOME_VARIANT[biome_id]["prefix"]) + str(ROLES[role]["name"])
+
+
+func gen_role_design(role: String, biome_id: String, diff: float, rng: RandomNumberGenerator, size_bonus: int = 0) -> CellDesign:
+	var rd: Dictionary = ROLES[role]
+	var var_d: Dictionary = BIOME_VARIANT[biome_id]
+	var b: Dictionary = BIOMES[biome_id]
+	var d := CellDesign.new()
+	d.arch = ""
+	d.role = role
+	d.init_nucleus()
+	d.look = rd["look"]
+	d.color = Color.from_hsv(fposmod(float(b["hue"]) + rng.randf_range(-0.06, 0.06), 1.0), rng.randf_range(0.55, 0.85), rng.randf_range(0.8, 1.0))
+	d.wobble = 0.0 if d.look == "capsid" else (2.2 if d.look == "blob" else rng.randf_range(0.6, 1.2))
+	d.bonus = (var_d["bonus"] as Dictionary).duplicate()
+	var rar := diff * 0.6
+	var swap: Dictionary = var_d["swap"]
+	for e in rd["parts"]:
+		var id: String = e[0]
+		if diff >= 5.0 and rd["upgrade"].has(id):
+			id = rd["upgrade"][id]
+		if swap.has(id) and rng.randf() < 0.7:
+			id = swap[id]
+		var inst := make_inst(id, roll_rarity(rng, rar, 0.0), rng)
+		var h := Vector2i(int(e[1]), int(e[2]))
+		if int(e[3]) < 0:
+			place_auto(d, inst, h)
+		else:
+			d.add_part(inst, h.x, h.y, int(e[3]))
+	var n := clampi(int(diff * 0.35) + size_bonus, 0, 10)
+	var grow: Array = rd["grow"]
+	var tries := 0
+	while n > 0 and not grow.is_empty() and tries < 40:
+		tries += 1
+		var spot := random_free_spot(d, rng)
+		if spot.x == 999:
+			break
+		var gid: String = grow[rng.randi() % grow.size()]
+		var gi := make_inst(gid, roll_rarity(rng, rar, 0.0), rng)
+		var rot := place_auto(d, gi, spot)
+		n -= 1
+		var ms := CellDesign.mirror_hex(spot)
+		if n > 0 and ms != spot and d.can_place(ms.x, ms.y):
+			d.add_part(make_inst(gid, int(gi["rarity"]), rng), ms.x, ms.y, CellDesign.mirror_rot(rot))
+			n -= 1
+	d.cell_name = role_name(role, biome_id)
+	return d
+
+
+# ------------------------------------------------------------------ Handgemachte Bosse
+
+## Feste Bauweise und Phasen. Fähigkeiten pro Phase: summon (Rolle, Intervall), nova (Intervall),
+## mines (Intervall), heal (Anteil), enrage, shed (wirft Panzerung ab).
+const BOSS_DEFS := {
+	"ursuppe": {"look": "blob", "color": Color(0.35, 1.0, 0.85), "wobble": 2.6,
+		"parts": [["boss_tentacle", 1, 0, 0], ["mouth", 1, -1, -1], ["mouth", 0, 1, -1], ["pseudopod", -1, 0, 3],
+			["pseudopod", 0, -1, -1], ["pseudopod", -1, 1, -1], ["lyso", -2, 1, -1], ["slime", 2, -1, -1], ["slime", 1, 1, -1]],
+		"phases": [
+			{"at": 1.0, "text": "", "summon": ["schwarm", 7.0]},
+			{"at": 0.6, "text": "Die Ur-Amöbe schnürt Teilzellen ab!", "summon": ["teiler", 6.0], "nova": 5.0},
+			{"at": 0.3, "text": "Die Ur-Amöbe rast vor Hunger!", "summon": ["schwarm", 4.0], "nova": 3.5, "enrage": true}]},
+	"schlot": {"look": "rod", "color": Color(1.0, 0.5, 0.2), "wobble": 0.8,
+		"parts": [["lance", 2, 0, 0], ["zyto", 1, 0, 0], ["chitin", 1, -1, -1], ["chitin", 0, 1, -1], ["boss_magma", -1, 0, 0],
+			["chitin", 0, -1, -1], ["chitin", -1, 1, -1], ["flagellum", -2, 0, 3], ["chitin", 2, -1, -1], ["chitin", 1, 1, -1]],
+		"phases": [
+			{"at": 1.0, "text": "", "charge": true},
+			{"at": 0.65, "text": "Der Schlotwurm legt glühende Eier!", "charge": true, "mines": 1.4},
+			{"at": 0.3, "text": "Der Schlotwurm sprengt seinen Panzer ab!", "charge": true, "mines": 1.0, "shed": true, "enrage": true}]},
+	"eis": {"look": "capsid", "color": Color(0.6, 0.9, 1.0), "wobble": 0.0,
+		"parts": [["boss_cryo", 1, 0, 0], ["needle", 0, 1, -1], ["needle", -1, 1, -1], ["needle", -1, 0, -1], ["needle", 0, -1, -1],
+			["needle", 1, -1, -1], ["cilia", 2, -1, -1], ["cilia", -2, 1, -1]],
+		"phases": [
+			{"at": 1.0, "text": ""},
+			{"at": 0.6, "text": "Die Frostdiatomee kristallisiert!", "nova": 3.0, "summon": ["faenger", 9.0]},
+			{"at": 0.3, "text": "Eissturm!", "nova": 1.8, "summon": ["sniper", 8.0], "enrage": true}]},
+	"saeure": {"look": "blob", "color": Color(0.8, 1.0, 0.25), "wobble": 2.0,
+		"parts": [["toxin", 1, 0, 0], ["boss_prion", 0, 0, 0], ["toxin", 0, 1, -1], ["toxin", 1, -1, -1], ["acid", -1, 0, -1],
+			["acid", -1, 1, -1], ["acid", 0, -1, -1], ["slime", 2, -1, -1], ["slime", 1, 1, -1], ["cilia", -2, 1, -1]],
+		"phases": [
+			{"at": 1.0, "text": "", "summon": ["teiler", 8.0]},
+			{"at": 0.6, "text": "Die Prionenkönigin verseucht den Agar!", "mines": 2.0, "summon": ["heiler", 10.0]},
+			{"at": 0.3, "text": "Die Königin regeneriert sich!", "heal": 0.15, "mines": 1.4, "nova": 3.0, "enrage": true}]},
+	"blut": {"look": "blob", "color": Color(1.0, 0.45, 0.55), "wobble": 2.4,
+		"parts": [["boss_phage", 1, 0, 0], ["mouth", 1, -1, -1], ["mouth", 0, 1, -1], ["lyso", -1, 0, -1], ["lyso", 0, -1, -1],
+			["lyso", -1, 1, -1], ["jet", -2, 1, -1], ["ecto", 2, -1, -1], ["ecto", 1, 1, -1]],
+		"phases": [
+			{"at": 1.0, "text": "", "summon": ["heiler", 12.0]},
+			{"at": 0.6, "text": "Die Makrophage streckt ihre Fangarme aus!", "summon": ["faenger", 7.0], "pull": true},
+			{"at": 0.3, "text": "Die Makrophage gerät in Fressrausch!", "summon": ["schwarm", 5.0], "pull": true, "enrage": true}]},
+	"kern": {"look": "round", "color": Color(0.85, 0.6, 1.0), "wobble": 1.2,
+		"parts": [["harpoon", 1, 0, 0], ["boss_genesis", -1, 0, 0], ["electro", 0, 1, -1], ["electro", 1, -1, -1], ["lance", 2, -1, -1],
+			["lance", 1, 1, -1], ["twin_flagellum", -2, 1, -1], ["twin_flagellum", -1, -1, -1], ["golgi", 0, -1, -1], ["golgi", -1, 1, -1]],
+		"phases": [
+			{"at": 1.0, "text": "", "nova": 4.0},
+			{"at": 0.66, "text": "Der Erste ruft seine Nachkommen!", "summon": ["panzer", 9.0], "mines": 2.5},
+			{"at": 0.33, "text": "Der Erste entfesselt die Urkraft!", "nova": 2.0, "summon": ["rammer", 6.0], "mines": 2.0, "enrage": true}]},
+}
+
+
+func gen_handmade_boss(biome_id: String, diff: float, rng: RandomNumberGenerator) -> CellDesign:
+	var bd: Dictionary = BOSS_DEFS[biome_id]
+	var d := CellDesign.new()
+	d.arch = ""
+	d.role = "boss"
+	d.init_nucleus()
+	d.look = bd["look"]
+	d.color = bd["color"]
+	d.wobble = float(bd["wobble"])
+	d.cell_name = BIOMES[biome_id]["boss"]
+	var rar := clampi(1 + int(diff / 4.0), 1, 4)
+	for e in bd["parts"]:
+		var id: String = e[0]
+		var h := Vector2i(int(e[1]), int(e[2]))
+		var r: int = 3 if id.begins_with("boss_") else rar
+		var inst := make_inst(id, r, rng)
+		if h == Vector2i.ZERO:
+			# Boss-Organ ersetzt den Kern nicht, es sitzt direkt dahinter
+			h = random_free_spot(d, rng, 2)
+		if h.x == 999:
+			continue
+		if not d.is_free(h.x, h.y):
+			continue
+		if int(e[3]) < 0:
+			place_auto(d, inst, h)
+		else:
+			d.add_part(inst, h.x, h.y, int(e[3]))
+	d.mark_dirty()
 	return d
 
 

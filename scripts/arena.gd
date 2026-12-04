@@ -26,6 +26,7 @@ var fx: FxLayer
 var ents: Node2D
 var interactables: Array = []
 var waves_left := 0
+var pending_splits := 0
 var wave_delay := 1.0
 var cleared := false
 var boss: Cell = null
@@ -182,14 +183,64 @@ func _spawn_wave(count_mult: float) -> void:
 			_spawn_enemy(gd, pos, {"ghost": true, "name": "Ahne: " + gd.cell_name,
 				"hp_mult": 0.35 + diff * 0.1, "dmg_mult": 0.45 + diff * 0.08})
 			main.hud.toast("Ein Ahne kehrt zurück: %s" % gd.cell_name, Color(0.85, 0.6, 1.0))
+		elif rng.randf() < 0.75:
+			var role := PartDB.pick_role(info["biome"], rng)
+			var grp: int = int(PartDB.ROLES[role].get("group", 1))
+			for g in grp:
+				spawn_role_enemy(role, pos + Vector2.from_angle(TAU * g / grp) * (0.0 if grp == 1 else 40.0))
 		else:
 			_spawn_enemy(PartDB.gen_enemy_design(info["biome"], diff, rng), pos)
 	waves_left -= 1
 
 
-func _spawn_elite() -> void:
-	var d := PartDB.gen_enemy_design(info["biome"], diff + 2.0, rng, 4)
+## Gegner einer Rolle erzeugen (auch für Boss-Beschwörungen und Teilungen).
+func spawn_role_enemy(role: String, pos: Vector2, extra: Dictionary = {}) -> Cell:
+	var rd: Dictionary = PartDB.ROLES[role]
+	var d := PartDB.gen_role_design(role, info["biome"], diff, rng, int(extra.get("size_bonus", 0)))
 	var o := _enemy_opts()
+	o["hp_mult"] = float(o["hp_mult"]) * float(rd.get("hp", 1.0)) * float(extra.get("hp_scale", 1.0))
+	o["speed_mult"] = float(o["speed_mult"]) * float(rd.get("speed", 1.0))
+	o["scale"] = float(rd.get("scale", 1.0)) * float(extra.get("scale_mult", 1.0))
+	o["role"] = role
+	o["name"] = d.cell_name
+	for k in extra:
+		if k in ["spawn_delay", "split_gen", "elite", "dmg_mult"]:
+			o[k] = extra[k]
+	pos = pos.limit_length(radius - 60.0)
+	return _spawn_enemy(d, pos, o)
+
+
+func _split_spawn(pos: Vector2, gen: int, elite: bool) -> void:
+	pending_splits -= 1
+	if ended:
+		return
+	var c := spawn_role_enemy("teiler", pos, {"split_gen": gen, "spawn_delay": 0.15, "hp_scale": 0.45 if gen == 1 else 0.25,
+		"scale_mult": 0.75 if gen == 1 else 0.55, "elite": false})
+	c.vel = Vector2.from_angle(rng.randf() * TAU) * 260.0
+	fx.text(pos, "Teilung!", Color(1.2, 1.6, 0.8), 13)
+
+
+func spawn_mine(pos: Vector2, team: int, dmg: float, src) -> void:
+	var m := Mine.new()
+	m.arena = self
+	m.team = team
+	m.dmg = dmg
+	m.src = src
+	m.position = pos.limit_length(radius - 30.0)
+	m.col = biome["pal"][0]
+	ents.call_deferred("add_child", m)
+
+
+func _spawn_elite() -> void:
+	var o := _enemy_opts()
+	if rng.randf() < 0.6:
+		var role := PartDB.pick_role(info["biome"], rng)
+		if role == "schwarm":
+			role = "rammer"
+		spawn_role_enemy(role, _random_spawn_pos(420.0), {"elite": true, "size_bonus": 4, "hp_scale": 3.0,
+			"dmg_mult": float(o["dmg_mult"]) * 1.3, "scale_mult": 1.3})
+		return
+	var d := PartDB.gen_enemy_design(info["biome"], diff + 2.0, rng, 4)
 	_spawn_enemy(d, _random_spawn_pos(420.0), {"elite": true, "hp_mult": float(o["hp_mult"]) * 3.0,
 		"dmg_mult": float(o["dmg_mult"]) * 1.3, "scale": 1.3})
 
@@ -204,13 +255,16 @@ func _spawn_boss() -> void:
 	if champ != null:
 		d = CellDesign.from_dict(champ["design"])
 		name_txt = "Champion: " + d.cell_name
+	elif PartDB.BOSS_DEFS.has(info["biome"]):
+		d = PartDB.gen_handmade_boss(info["biome"], diff, rng)
 	else:
 		d = PartDB.gen_boss_design(info["biome"], diff, rng)
 	var hpm: float = 3.2 + diff * 0.55
 	if champ != null:
 		hpm *= 1.6
 	boss = _spawn_enemy(d, Vector2(0, -radius * 0.35), {"boss": true, "hp_mult": hpm, "dmg_mult": 0.7 + diff * 0.1,
-		"scale": 1.7, "speed_mult": 0.72, "name": name_txt, "spawn_delay": 1.5})
+		"scale": 1.7, "speed_mult": 0.72, "name": name_txt, "spawn_delay": 1.5,
+		"boss_def": info["biome"] if champ == null and PartDB.BOSS_DEFS.has(info["biome"]) else ""})
 	boss.set_meta("champion", champ != null)
 	main.hud.toast("AUFFÄLLIGE PROBE: %s" % name_txt, Color(1.0, 0.5, 0.4))
 
@@ -303,7 +357,7 @@ func _check_waves(delta: float) -> void:
 		if wave_delay <= 0.0:
 			wave_delay = 1.2
 			_spawn_wave(1.0 + (2 - waves_left) * 0.25)
-	elif waves_left <= 0 and enemies == 0:
+	elif waves_left <= 0 and enemies == 0 and pending_splits <= 0:
 		_on_cleared()
 
 
@@ -504,6 +558,7 @@ func spawn_projectile(src: Cell, pos: Vector2, dir: Vector2, w: Dictionary) -> v
 	p.slow = float(w.get("slow", 0.0))
 	p.stun = float(w.get("stun", 0.0))
 	p.crit = float(w.get("crit", 0.0))
+	p.pull = 240.0 if src.pull_shots else 0.0
 	p.homing = bool(w.get("homing", false))
 	p.size = float(w.get("size", 6.0)) * (1.2 if src.is_boss else 1.0)
 	var c: Color = PartDB.PARTS[w["id"]]["col"]
@@ -579,6 +634,11 @@ func on_cell_died(c: Cell, killer) -> void:
 		add_shake(15.0)
 		get_tree().create_timer(1.4, false).timeout.connect(main.on_player_died)
 		return
+	if c.team == 1 and c.role == "teiler" and c.split_gen < 2 and c.infect_owner == null:
+		for k in 2:
+			var off := Vector2.from_angle(rng.randf() * TAU) * c.radius
+			pending_splits += 1
+			call_deferred("_split_spawn", c.global_position + off, c.split_gen + 1, c.is_elite)
 	if c.team == 1 and not c.is_minion:
 		Run.kills += 1
 		_drops(c)

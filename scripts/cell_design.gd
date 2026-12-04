@@ -17,7 +17,8 @@ var wobble: float = 1.0
 var arch: String = "bakterie"
 var look: String = ""
 var attrs: Dictionary = {}  # Grundwerte des Spielers (atk, met, mem); leer bei Gegnern
-var bonus: Dictionary = {}  # Zusatzwerte aus Mitose-Karten
+var bonus: Dictionary = {}  # Zusatzwerte aus Mitose-Karten (bei Gegnern: Biom-Variante)
+var role: String = ""  # Gegnerrolle (rammer, sniper, ...)
 
 var _dirty := true
 var _stats: Dictionary = {}

@@ -153,5 +153,36 @@ func _run() -> void:
 		Run.end_run(false)
 		main.show_main_menu()
 		await wait(0.5)
+	# Gegnerrollen und handgemachte Bosse
+	Run.autopilot = true
+	main.start_run("bakterie")
+	await wait(1.0)
+	for biome in ["ursuppe", "schlot", "eis", "saeure", "blut", "kern"]:
+		print("=== Boss: ", biome)
+		var seg: int = int(PartDB.BIOMES[biome]["seg"])
+		main._enter_room({"type": "boss", "biome": biome, "segment": seg, "room_index": 3})
+		await wait(0.3)
+		var a = main.arena
+		a.player.hp_mult = 20.0
+		a.player.refresh_stats()
+		a.player.hp = a.player.max_hp
+		# Ein paar Rollen-Gegner dazu
+		var roles: Array = PartDB.BIOME_ROLES[biome].keys()
+		for i in mini(3, roles.size()):
+			a.spawn_role_enemy(roles[i], Vector2.from_angle(i * 2.0) * 260.0)
+		await wait(2.5)
+		await shot("boss_" + biome + "_1")
+		if a.boss != null and is_instance_valid(a.boss):
+			a.boss.hp = a.boss.max_hp * 0.5
+			await wait(2.5)
+			a.boss.hp = a.boss.max_hp * 0.25
+			await wait(3.0)
+			print("Boss %s Phase %d · Gegner %d" % [a.boss.display_name, a.boss.boss_phase, a.cells.size()])
+		await shot("boss_" + biome + "_3")
+		_log_state("boss " + biome)
+	Run.autopilot = false
+	Run.end_run(false)
+	main.show_main_menu()
+	await wait(0.3)
 	print("AUTOTEST FERTIG")
 	get_tree().quit()

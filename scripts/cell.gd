@@ -72,6 +72,15 @@ var infect_owner = null
 # Bakterie
 var resist := {"contact": 0.0, "proj": 0.0, "poison": 0.0, "area": 0.0}
 var cheat_used := false
+# Gegnerrollen und Boss-Phasen
+var role := ""
+var split_gen := 0
+var ability_t := 1.5
+var boss_def := ""
+var boss_phase := 0
+var abil_t := {}
+var nova_warn := 0.0
+var pull_shots := false
 # Treffer auf einzelne Teile
 var part_hp := {}
 var last_hit_pos = null
@@ -97,6 +106,11 @@ func setup(d: CellDesign, p_team: int, p_arena, opts: Dictionary = {}) -> void:
 	lifetime = opts.get("lifetime", -1.0)
 	scale = Vector2.ONE * float(opts.get("scale", 1.0))
 	ai_strafe = 1.0 if randf() < 0.5 else -1.0
+	role = str(opts.get("role", d.role))
+	split_gen = int(opts.get("split_gen", 0))
+	boss_def = str(opts.get("boss_def", ""))
+	pull_shots = role == "faenger"
+	ability_t = randf_range(1.0, 2.5)
 	refresh_stats()
 	hp = max_hp
 	if opts.has("hp") and float(opts["hp"]) > 0.0:
@@ -183,6 +197,10 @@ func _physics_process(delta: float) -> void:
 		var r: Array = _ai(delta)
 		move = r[0]
 		aim = r[1]
+		if team == 1:
+			_role_tick(delta)
+			if boss_def != "":
+				_boss_tick(delta)
 		var res: Array = _ai_attack(delta, bool(r[2]), bool(r[3]), bool(r[4]))
 		fire_p = res[0]
 		fire_s = res[1]
@@ -366,7 +384,7 @@ func _melee(w: Dictionary, idx: int) -> void:
 			continue
 		if absf(wd.angle_to(to)) > arc * 0.5 and to.length() > h.radius:
 			continue
-		deal(h, float(w["dmg"]), {"contact": true, "heal": float(w.get("heal", 0.0)), "knock": wd * float(w.get("knock", 100.0)),
+		deal(h, float(w["dmg"]), {"contact": true, "heal": float(w.get("heal", 0.0)), "poison": float(w.get("poison", 0.0)), "knock": wd * float(w.get("knock", 100.0)),
 			"crit": float(w.get("crit", 0.0)), "at": origin})
 
 
@@ -458,6 +476,8 @@ func deal(h, base: float, extra: Dictionary = {}) -> void:
 		h.lunge_t = 0.0
 	if extra.has("knock"):
 		h.vel += (extra["knock"] as Vector2) / h.mass_k()
+	if float(extra.get("pull", 0.0)) > 0.0:
+		h.vel += (global_position - h.global_position).normalized() * float(extra["pull"]) / h.mass_k()
 
 
 func take_damage(dmg: float, src, crit: bool = false, contact: bool = false, quiet: bool = false, kind: String = "area") -> float:
@@ -769,10 +789,106 @@ func _ai_attack(delta: float, wp: bool, ws: bool, wc: bool) -> Array:
 	elif wp and _ready_type("melee"):
 		_start_windup("melee", tg)
 	elif wp and _ready_type("shooter"):
-		_start_windup("shoot", tg * 0.7)
+		_start_windup("shoot", tg * (1.9 if role == "sniper" else 0.7))
 	elif ws and _ready_type("pulse"):
 		_start_windup("pulse", 0.6)
 	return [false, false]
+
+
+# ------------------------------------------------------------------ Rollen-Fähigkeiten
+
+func _role_tick(delta: float) -> void:
+	ability_t -= delta
+	if ability_t > 0.0 or stun_t > 0.0:
+		return
+	match role:
+		"heiler":
+			ability_t = 3.2
+			var any := false
+			for c in arena.cells:
+				if c != self and c.team == team and not c.dead and c.hp < c.max_hp and c.global_position.distance_to(global_position) < 260.0:
+					c.heal(c.max_hp * 0.15)
+					arena.fx.text(c.global_position + Vector2(0, -c.radius), "+", Color(0.5, 2.0, 0.6), 18)
+					any = true
+			if any:
+				arena.fx.ring(global_position, 260.0, Color(0.4, 1.8, 0.6, 0.6), 0.5)
+		"minenleger":
+			ability_t = 2.6
+			arena.spawn_mine(global_position - transform.x * radius * 1.2, team, 10.0 + 10.0 * dmg_mult, self)
+
+
+func _boss_tick(delta: float) -> void:
+	var phases: Array = PartDB.BOSS_DEFS[boss_def]["phases"]
+	if boss_phase + 1 < phases.size() and hp / max_hp <= float(phases[boss_phase + 1]["at"]):
+		_enter_phase(boss_phase + 1)
+	var ph: Dictionary = phases[boss_phase]
+	if nova_warn > 0.0:
+		nova_warn -= delta
+		if nova_warn <= 0.0:
+			_nova()
+	for key in ["summon", "nova", "mines"]:
+		if not ph.has(key):
+			continue
+		var interval: float = float(ph[key][1]) if key == "summon" else float(ph[key])
+		abil_t[key] = float(abil_t.get(key, interval * 0.6)) - delta
+		if float(abil_t[key]) > 0.0:
+			continue
+		abil_t[key] = interval
+		match key:
+			"summon":
+				var foes := 0
+				for c in arena.cells:
+					if c.team == team:
+						foes += 1
+				if foes >= 8:
+					continue
+				var r: String = ph["summon"][0]
+				var n := 3 if r == "schwarm" else 2
+				for i in n:
+					var off := Vector2.from_angle(randf() * TAU) * (radius + 60.0)
+					arena.spawn_role_enemy(r, global_position + off, {"spawn_delay": 0.6, "minion_of_boss": true})
+				arena.fx.ring(global_position, radius * 2.2, PartDraw.glow(design.color, 1.6), 0.5)
+			"nova":
+				nova_warn = 0.7
+			"mines":
+				arena.spawn_mine(global_position + Vector2.from_angle(randf() * TAU) * radius * 1.3, team, 12.0 + 12.0 * dmg_mult, self)
+
+
+func _enter_phase(i: int) -> void:
+	boss_phase = i
+	abil_t.clear()
+	var ph: Dictionary = PartDB.BOSS_DEFS[boss_def]["phases"][i]
+	if str(ph.get("text", "")) != "":
+		arena.main.hud.toast(ph["text"], Color(1.0, 0.55, 0.4))
+	arena.fx.ring(global_position, radius * 3.0, Color(2.0, 0.8, 0.4), 0.7)
+	arena.add_shake(8.0)
+	stagger_t = 0.6
+	if ph.get("enrage", false):
+		speed_mult *= 1.3
+		dmg_mult *= 1.2
+	if ph.get("pull", false):
+		pull_shots = true
+	if float(ph.get("heal", 0.0)) > 0.0:
+		heal(max_hp * float(ph["heal"]))
+	if ph.get("shed", false):
+		for k in range(design.parts.size() - 1, 0, -1):
+			if design.is_active(k) and PartDB.PARTS[design.parts[k]["inst"]["id"]]["cat"] == "defense":
+				design.parts[k]["broken"] = true
+				arena.fx.burst(to_global(CellDesign.hex_to_px(int(design.parts[k]["q"]), int(design.parts[k]["r"]))), design.color, 16.0)
+		refresh_stats()
+		speed_mult *= 1.25
+
+
+func _nova() -> void:
+	var n := 14
+	var w := {"speed": 300.0, "dmg": 9.0, "life": 2.2, "size": 7.0, "pierce": 0, "id": "spore"}
+	for wpn in stats["weapons"]:
+		w["id"] = wpn["id"]
+		break
+	var off := randf() * TAU
+	for k in n:
+		arena.spawn_projectile(self, global_position, Vector2.from_angle(off + TAU * k / n), w)
+	arena.fx.ring(global_position, radius * 1.6, Color(2.0, 1.0, 0.5), 0.3)
 
 
 func _ai(delta: float) -> Array:
@@ -795,9 +911,22 @@ func _ai(delta: float) -> Array:
 			ai_strafe = -ai_strafe
 	var side := dir.orthogonal() * ai_strafe
 	var ranged := _has_type("shooter") and not (_has_type("melee") or _has_type("spike"))
+	var want: float = 260.0 + radius
+	match role:
+		"sniper":
+			ranged = true
+			want = 470.0 + radius
+		"heiler":
+			ranged = true
+			want = 380.0 + radius
+		"minenleger":
+			ranged = true
+			want = 240.0 + radius
+		"faenger":
+			ranged = true
+			want = 300.0 + radius
 	var move := Vector2.ZERO
 	if ranged:
-		var want: float = 260.0 + radius
 		if dist > want + 70.0:
 			move = dir + side * 0.3
 		elif dist < want - 70.0:
@@ -824,6 +953,12 @@ func _ai(delta: float) -> Array:
 				if dist < float(w["radius"]) * scale.x + radius + target.radius:
 					secondary = true
 	var charge := _has_type("spike") and dist < 300.0 + radius and dist > 50.0 and randf() < delta * 3.0
+	if role == "rammer" or role == "schwarm":
+		charge = _has_type("spike") and dist < 420.0 + radius and dist > 40.0 and randf() < delta * 4.0
+	elif role in ["sniper", "heiler", "minenleger", "faenger"]:
+		charge = false
+	if team == 1 and stats["weapons"].is_empty() and dist < 200.0:
+		move = -dir
 	return [move.normalized() if move.length() > 0.0 else move, aim, primary, secondary, charge]
 
 
@@ -862,7 +997,12 @@ func _draw() -> void:
 	if windup > 0.0:
 		var wk: float = 1.0 - windup / maxf(windup_max, 0.01)
 		opts["rim"] = Color(2.0, 0.5 + 0.5 * (1.0 - wk), 0.3)
+	if role == "heiler" and not opts.has("rim"):
+		opts["rim"] = Color(0.5, 2.0, 0.7)
 	PartDraw.draw_cell(self, design, t, opts)
+	if nova_warn > 0.0:
+		var nk: float = 1.0 - nova_warn / 0.7
+		draw_arc(Vector2.ZERO, radius * ls * (1.1 + (1.0 - nk) * 1.2), 0.0, TAU, 40, Color(2.0, 0.9, 0.3, 0.3 + nk * 0.6), 3.0, true)
 	if stun_t > 0.0 or stagger_t > 0.0:
 		for k2 in 3:
 			draw_circle(Vector2.from_angle(t * 6.0 + k2 * TAU / 3.0) * radius * ls * 0.8, 3.0, Color(2, 2, 0.6))
@@ -921,6 +1061,9 @@ func _draw_telegraph(ls: float) -> void:
 			draw_colored_polygon(PackedVector2Array([side, far + side * 0.6, far - side * 0.6, -side]), warn)
 		"shoot":
 			for w in stats["weapons"]:
+				if w["type"] == "shooter" and role == "sniper":
+					var o: Vector2 = w["pos"]
+					draw_line(o, o + (w["dir"] as Vector2) * 900.0, Color(2.0, 0.3, 0.3, 0.15 + k * 0.5), 1.0 + k * 2.0, true)
 				if w["type"] == "shooter":
 					draw_circle((w["pos"] as Vector2) + (w["dir"] as Vector2) * CellDesign.HEX * 0.6, 4.0 + k * 6.0, Color(2.0, 0.6, 0.4, 0.4 + k * 0.5))
 		"pulse":

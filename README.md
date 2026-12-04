@@ -65,13 +65,17 @@ Engine: **Godot 4.3+** (GDScript), Ziel: **Windows-Anwendung (.exe)**.
 - **Mitose-Stufen & Grundwerte:** Gesammelte Biomasse füllt den Wachstumsbalken unter der Energieleiste. Bei jeder Stufe teilt sich die Zelle, und du wählst 1 aus 3 Karten: **Angriff** (+8 % auf alle Waffen-Teile), **Stoffwechsel** (+8 % auf Fortbewegung und Organellen, +Regeneration), **Membran** (+8 % auf Schutz-Teile, +Leben), Zellvergrößerung, Knospung (neues Teil), Spontanmutation, Zellruhe oder eine Archetyp-Karte (Resistenzgene, große Nahrungsvakuole, Replikase). Biomasse bleibt dabei als Währung erhalten.
 - **Großer Itempool:** 40 Teile in 6 Kategorien:
   - 27 normale Teile
-  - 8 Evolutionsteile, die nur durch Fusion entstehen
+  - 22 Evolutionsteile, die nur durch Fusion entstehen (davon je 4 nur für Amöbe und Virus, 4 nur für die Bakterie)
   - 6 Boss-Teile, die nur ihr jeweiliger Boss fallen lässt
 - **5 Raritätsstufen** (Gewöhnlich → Legendär) skalieren die Werte. Dazu kommen zufällige **Mutationen** (Affixe) wie +Schaden, Lebensraub, Explosion bei Kill oder Zusatz-Projektile.
 - **Fusion:**
   - 2 gleiche Teile gleicher Rarität ergeben eine Stufe höher.
   - **Evolutionsrezepte** verschmelzen zwei verschiedene Teile zu einem neuen Teil, z. B. Stachel + Toxinvakuole → Giftstachel.
   - Mutationen werden vererbt.
+  - Rezepte (22): Stachel + Toxinvakuole → Giftstachel · Elektrozyt + Geißel → Blitzgeißel · Mitosekern + Kiefer → Hydraschlund · Augenfleck + Sporenkanone → Prismenauge · Spiegelmembran + Zellwand → Bollwerk · Elektrozyt + Kontraktile Düse → Plasmadüse · Säurehülle + Sporenkanone → Sporenwolke · Augenfleck + Nadelwerfer → Scharfschützenauge · Mitochondrium + Chloroplast → Symbiont · Wimpern + Gleitmembran → Wimpernsaum · Golgi-Apparat + Ribosom → Sekretionsapparat · Kalkdorn + Chitinpanzer → Rammbock
+  - Amöbe: Scheinfüßchen + Chitinklaue → Fangarm (zieht Beute heran) · Lysosom + Kiefer → Verdauungsschlund · Nahrungsvakuole + Speichervakuole → Riesenvakuole · Ektoplasma + Schleimkapsel → Plasmapanzer
+  - Virus: Virionwerfer + Sporenkanone → Virionschwarm · Spike-Protein + Stachel → Fusionsprotein · Kapsomer + Zellwand → Ikosaeder-Panzer · Reverse Transkriptase + Mitosekern → Provirus
+  - Bakterie: Plasmid + Effluxpumpe → Multiresistenz-Plasmid · Endospore + Zellwand → Sporenhülle
 - **Synergien zum „Brechen“ des Spiels:** Gift stapelt unbegrenzt, Explosion bei Kill löst Kettenreaktionen aus, Klone bei Kill, Projektil-Reflexion, Dornen, zielsuchende Phagen, Zusatz-Projektile auf allen Schützen …
 - **Run-Struktur wie Slay the Spire, aber in der Spielwelt:** Am Labortisch wählst du die nächste Probe nach Raumtyp und Belohnung: Kampf, Elite, Schatzkammer oder Mutagen.
   - 4 Segmente: Ursuppe → Thermalschlot *oder* Eismeer → Säuresumpf *oder* Wirtsblutbahn → Urozean-Kern.
@@ -87,6 +91,9 @@ Engine: **Godot 4.3+** (GDScript), Ziel: **Windows-Anwendung (.exe)**.
   - Glück
   - Funktionen wie Evolutionsrezepte, Neu-Würfeln, dritter Ausgang, Erbgut und veredelte Startteile
 - **Gegner nutzen dasselbe Teilesystem** wie der Spieler. Sie werden pro Biom prozedural und meist symmetrisch gebaut.
+- **8 Gegnerrollen** mit eigenem Verhalten: **Rammer** (Sturmangriff mit Stachel und Frontpanzer), **Scharfschütze** (hält Abstand und zeigt seinen Schuss lange als Laserlinie an), **Schwärmer** (kleine, schnelle Gruppen), **Teiler** (spaltet sich beim Tod zweimal), **Panzer** (dicker Frontschild, also flankieren), **Heiler** (grüner Rand, heilt Verbündete in der Nähe, zuerst ausschalten), **Fänger** (Schüsse ziehen dich heran) und **Minenleger** (legt blinkende Minen, die bei Annäherung explodieren).
+- **Biom-Varianten:** Jedes Nährmedium mischt die Rollen anders und verändert sie. Thermo-Gegner haben Dornen und Chitin, Kryo-Gegner weichen aus, Säure-Gegner vergiften, Blut-Gegner haben Lebensraub, Ur-Gegner sind gepanzert.
+- **6 handgemachte Bosse mit 3 Phasen:** Ur-Amöbe (Schwärme, Teilzellen, Fressrausch), Schlotwurm (Rammen, glühende Minen, sprengt seinen Panzer ab), Frostdiatomee (Eis-Novas, Fänger, Eissturm), Prionenkönigin (Teiler, Säureminen, Regeneration), Makrophage (Heiler, Fangschüsse, Fressrausch) und Der Erste (alles zusammen). Novas werden mit einem gelben Ring angekündigt. Champions (siegreiche Zellen) können weiterhin an Stelle des Bosses erscheinen.
 - **Look:** Top-down mit 2,5D-Schatten, durchscheinenden Membranen, HDR-Glow, mehrschichtiger Parallaxe (Hintergrund und Vordergrund), Lichtstrahlen und wabernder Membran.
 
 ## Projektstruktur

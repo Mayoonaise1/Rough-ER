@@ -214,6 +214,8 @@ func _build_fusion() -> void:
 	for key in PartDB.RECIPES:
 		var ab: PackedStringArray = str(key).split("|")
 		var res: String = PartDB.RECIPES[key]
+		if not PartDB.part_fits_arch(res, Run.arch):
+			continue
 		if Meta.has_upgrade("recipes"):
 			txt += "\n• %s + %s → %s" % [PartDB.PARTS[ab[0]]["name"], PartDB.PARTS[ab[1]]["name"], PartDB.PARTS[res]["name"]]
 		else:
