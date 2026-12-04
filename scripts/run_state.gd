@@ -2,6 +2,7 @@ extends Node
 ## Zustand des aktuellen Laufs (Run): Archetyp, Zelle, Inventar, Ressourcen und Weg durch die Proben.
 
 var active := false
+var autopilot := false  # nur für automatische Tests
 var arch := "bakterie"
 var design: CellDesign
 var inventory: Array = []

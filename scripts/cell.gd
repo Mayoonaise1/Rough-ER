@@ -163,7 +163,14 @@ func _physics_process(delta: float) -> void:
 	var fire_p := false
 	var fire_s := false
 	var want_dash := false
-	if is_player:
+	if is_player and Run.autopilot:
+		var ap: Array = _ai(delta)
+		move = ap[0]
+		aim = ap[1]
+		fire_p = true
+		fire_s = bool(ap[3])
+		want_dash = bool(ap[4])
+	elif is_player:
 		move = Input.get_vector("move_left", "move_right", "move_up", "move_down")
 		aim = (get_global_mouse_position() - global_position).angle()
 		fire_p = Input.is_action_pressed("primary")

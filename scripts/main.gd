@@ -257,7 +257,7 @@ func show_start_select() -> void:
 	var outer := VBoxContainer.new()
 	outer.add_theme_constant_override("separation", 14)
 	cc.add_child(outer)
-	_label(outer, "Wähle deinen Mikroorganismus", 38, Color(0.45, 1.0, 0.9))
+	_label(outer, "Wähle deinen Mikroorganismus", 32, Color(0.45, 1.0, 0.9))
 	var hb := HBoxContainer.new()
 	hb.add_theme_constant_override("separation", 18)
 	outer.add_child(hb)
@@ -284,14 +284,14 @@ func _arch_card(parent: Control, aid: String, a: Dictionary) -> void:
 	panel.custom_minimum_size = Vector2(360, 0)
 	parent.add_child(panel)
 	var vb := VBoxContainer.new()
-	vb.add_theme_constant_override("separation", 8)
+	vb.add_theme_constant_override("separation", 5)
 	panel.add_child(vb)
 	var pv := CellPreview.new()
-	pv.custom_minimum_size = Vector2(320, 190)
+	pv.custom_minimum_size = Vector2(320, 140)
 	pv.design = Run.build_start_design(aid, 0, RandomNumberGenerator.new())
 	vb.add_child(pv)
-	_label(vb, a["name"], 30, a["color"])
-	_label(vb, a["role"], 16, Color(1.0, 0.85, 0.5))
+	_label(vb, a["name"], 26, a["color"])
+	_label(vb, a["role"], 15, Color(1.0, 0.85, 0.5))
 	_label(vb, a["desc"], 15, Color(0.75, 0.85, 0.95))
 	var mech := _label(vb, a["mech"], 13, Color(0.65, 0.95, 0.8))
 	mech.custom_minimum_size = Vector2(330, 0)
@@ -302,13 +302,13 @@ func _arch_card(parent: Control, aid: String, a: Dictionary) -> void:
 
 func _locked_card(parent: Control, a: Dictionary) -> void:
 	var panel := PanelContainer.new()
-	panel.custom_minimum_size = Vector2(220, 0)
+	panel.custom_minimum_size = Vector2(260, 0)
 	panel.modulate = Color(0.75, 0.75, 0.8, 0.85)
 	parent.add_child(panel)
 	var vb := VBoxContainer.new()
 	panel.add_child(vb)
 	var pv := CellPreview.new()
-	pv.custom_minimum_size = Vector2(190, 90)
+	pv.custom_minimum_size = Vector2(190, 50)
 	var d := CellDesign.new()
 	d.arch = ""
 	d.look = str(a.get("style", "round"))
@@ -317,10 +317,9 @@ func _locked_card(parent: Control, a: Dictionary) -> void:
 	d.wobble = 0.0 if d.look == "capsid" else 1.0
 	pv.design = d
 	vb.add_child(pv)
-	_label(vb, "??? · " + str(a["name"]), 18, Color(0.7, 0.72, 0.8))
-	_label(vb, a["role"], 13, Color(0.6, 0.6, 0.68))
-	var hint := _label(vb, "In Entwicklung\nFreischaltung: " + str(a.get("hint", "")), 12, Color(0.55, 0.58, 0.66))
-	hint.custom_minimum_size = Vector2(200, 0)
+	_label(vb, "??? · %s · %s" % [a["name"], a["role"]], 14, Color(0.7, 0.72, 0.8))
+	var hint := _label(vb, "In Entwicklung · " + str(a.get("hint", "")), 12, Color(0.55, 0.58, 0.66))
+	hint.custom_minimum_size = Vector2(240, 0)
 
 
 func show_genlab() -> void:

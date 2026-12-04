@@ -71,6 +71,8 @@ func _build_ui() -> void:
 	title.add_theme_color_override("font_color", Color(0.45, 1.0, 0.9))
 	vb.add_child(title)
 	cap_label = Label.new()
+	cap_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	cap_label.custom_minimum_size = Vector2(PANEL_W - 40.0, 0)
 	vb.add_child(cap_label)
 
 	var tabs := HBoxContainer.new()
@@ -180,7 +182,10 @@ func _build_inventory() -> void:
 	for i in Run.inventory.size():
 		_inv_button(i, i == selected, _on_inv_pressed)
 	_hint("\n" + str(Run.arch_def()["edit"]), Color(0.8, 0.65, 1.0))
-	_hint("LMT: platzieren / Teil aufnehmen\nRMT: Teil entfernen\nR oder Mausrad: drehen\nS: Symmetrie an/aus\nPfeile: blau = Schubrichtung, rot = Angriffsrichtung", Color(0.55, 0.65, 0.75))
+	var keys := "LMT: platzieren / Teil aufnehmen\nRMT: Teil entfernen\nR oder Mausrad: drehen\n"
+	if design.rule() != "radial":
+		keys += "S: Symmetrie an/aus\n"
+	_hint(keys + "Pfeile: blau = Schubrichtung, rot = Angriffsrichtung", Color(0.55, 0.65, 0.75))
 
 
 func _on_inv_pressed(i: int) -> void:

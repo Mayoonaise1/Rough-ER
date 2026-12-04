@@ -137,3 +137,13 @@ Spore-Kreativität trifft Dead-Cells-Tempo. Jeder Lauf beginnt mit einer simplen
 - Sound und Musik, Controller-Unterstützung, Einstellungsmenü
 - Schwierigkeitsgrade wie die „Boss Cells“ in Dead Cells
 - Ahnen-Teilen zwischen Spielern (Import/Export von Zellen)
+
+## Automatischer Testlauf
+
+`tests/autoplay.tscn` startet jeden Archetyp mit einem Autopiloten. Der Lauf öffnet Editor und Labortisch, wechselt in die nächste Probe und speichert dabei Screenshots:
+
+```
+godot --path . res://tests/autoplay.tscn -- <ausgabeordner>
+```
+
+Der Testordner ist vom Windows-Export ausgeschlossen.

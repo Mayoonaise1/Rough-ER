@@ -38,14 +38,14 @@ func _make_dish(info: Dictionary, i: int) -> Dictionary:
 			n_small = 4
 		"elite":
 			n_small = 2
-			previews.append({"d": PartDB.gen_enemy_design(biome_id, diff + 2.0, rng, 4), "p": Vector2(0, -10), "s": 1.2, "rot": rng.randf() * TAU})
+			previews.append({"d": PartDB.gen_enemy_design(biome_id, diff + 2.0, rng, 4), "p": Vector2(0, -10), "s": 0.9, "rot": rng.randf() * TAU})
 		"treasure", "mutagen":
 			n_small = 2
 		"boss":
-			previews.append({"d": PartDB.gen_boss_design(biome_id, diff, rng), "p": Vector2.ZERO, "s": 1.1, "rot": rng.randf() * TAU})
+			previews.append({"d": PartDB.gen_boss_design(biome_id, diff, rng), "p": Vector2.ZERO, "s": 0.75, "rot": rng.randf() * TAU})
 	for k in n_small:
-		var pos := Vector2.from_angle(rng.randf() * TAU) * rng.randf_range(35.0, DISH_R * 0.6)
-		previews.append({"d": PartDB.gen_enemy_design(biome_id, diff, rng), "p": pos, "s": 0.7, "rot": rng.randf() * TAU})
+		var pos := Vector2.from_angle(rng.randf() * TAU) * rng.randf_range(30.0, DISH_R * 0.5)
+		previews.append({"d": PartDB.gen_enemy_design(biome_id, diff, rng), "p": pos, "s": 0.6, "rot": rng.randf() * TAU})
 	var blotches: Array = []
 	var pal: Array = b["pal"]
 	for k in 6:
@@ -238,8 +238,6 @@ func _draw_dish(d: Dictionary) -> void:
 	draw_circle(c, r, Color(agar.r, agar.g, agar.b, (0.72 * (1.0 - f)) * a))
 	for k in 3:
 		draw_arc(c, r * (0.3 + k * 0.25), 0, TAU, 40, Color(1, 1, 1, 0.03 * (1.0 - f) * a), 18.0 * sc, true)
-	# Außenbereich abdecken, damit die Vorschauzellen nicht über den Rand ragen
-	draw_arc(c, r + 30.0 * sc, 0, TAU, 64, Color(0.08, 0.09, 0.11, a), 60.0 * sc, true)
 	# Glasschale
 	draw_arc(c, r, 0, TAU, 64, Color(0.8, 0.92, 1.0, 0.4 * a), 5.0 * sc, true)
 	draw_arc(c, r + 7.0 * sc, 0, TAU, 64, Color(0.8, 0.92, 1.0, 0.18 * a), 3.0 * sc, true)
@@ -250,7 +248,7 @@ func _draw_dish(d: Dictionary) -> void:
 	if sc < 1.5:
 		var lp := c + Vector2(0, r + 46.0)
 		draw_set_transform(lp, float(d["tilt"]), Vector2.ONE)
-		var lw := 250.0
+		var lw := 310.0
 		var lc: Color = d["label_col"]
 		draw_rect(Rect2(-lw * 0.5 + 3, -26 + 4, lw, 72), Color(0, 0, 0, 0.3 * a))
 		draw_rect(Rect2(-lw * 0.5, -26, lw, 72), Color(lc.r, lc.g, lc.b, a))
