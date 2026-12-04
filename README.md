@@ -10,8 +10,11 @@ Engine: **Godot 4.3+** (GDScript), Ziel: **Windows-Anwendung (.exe)**.
 ## Schnellstart
 
 1. **Godot 4.3 oder neuer** herunterladen (Standard-Version, nicht .NET): <https://godotengine.org/download>
-2. Godot starten → **Importieren** → die Datei `project.godot` aus diesem Ordner wählen.
-3. **F5** drücken (oder oben rechts auf ▶): Das Spiel startet.
+2. Den kompletten Repo-Ordner herunterladen (grüner Button **Code → Download ZIP**) und entpacken.
+3. Godot starten → im **Projektmanager** auf **Importieren** → die Datei `project.godot` aus dem entpackten Ordner wählen → **Importieren & Bearbeiten**.
+4. **F5** drücken (oder oben rechts auf ▶): Das Spiel startet.
+
+> Bitte **nicht** per Doppelklick auf `main.tscn` öffnen, sondern immer über den Projektmanager bzw. `project.godot`.
 
 ### Als Windows-.exe exportieren
 
@@ -74,7 +77,7 @@ Engine: **Godot 4.3+** (GDScript), Ziel: **Windows-Anwendung (.exe)**.
 
 ```
 project.godot          Projekt (Autoloads: PartDB, Meta, Run)
-scenes/main.tscn       Einstiegsszene
+main.tscn              Einstiegsszene
 scripts/
   part_db.gd           Alle Teile, Raritäten, Mutationen, Rezepte, Biome, Gegner-/Boss-Generator
   cell_design.gd       Bauplan einer Zelle (Hex-Raster), Werte, Tempo je Richtung
