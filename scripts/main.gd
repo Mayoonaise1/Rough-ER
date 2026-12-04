@@ -13,6 +13,8 @@ var ui_theme: Theme
 var t := 0.0
 var fade: ColorRect
 var lab: LabTable = null
+var mitosis_box: Control = null
+var mitosis_cards: Array = []
 var transitioning := false
 
 
@@ -131,7 +133,13 @@ func _make_theme() -> Theme:
 
 
 func _unhandled_input(event: InputEvent) -> void:
-	if event.is_action_pressed("pause") and arena != null and editor == null and not arena.ended and not transitioning:
+	if mitosis_box != null and event is InputEventKey and event.pressed and not event.echo:
+		var k: int = event.keycode - KEY_1
+		if k >= 0 and k < mitosis_cards.size():
+			_pick_mitosis(k)
+			get_viewport().set_input_as_handled()
+		return
+	if event.is_action_pressed("pause") and arena != null and editor == null and mitosis_box == null and not arena.ended and not transitioning:
 		if pause_box == null:
 			_show_pause()
 		else:
@@ -141,6 +149,9 @@ func _unhandled_input(event: InputEvent) -> void:
 
 func _process(delta: float) -> void:
 	t += delta
+	if Run.active and Run.pending_levels > 0 and mitosis_box == null and editor == null and pause_box == null \
+			and lab == null and not transitioning and arena != null and is_instance_valid(arena) and not arena.ended:
+		show_mitosis()
 	if backdrop_cam != null and is_instance_valid(backdrop_cam):
 		backdrop_cam.position = Vector2(t * 40.0, sin(t * 0.2) * 200.0)
 
@@ -153,6 +164,7 @@ func _clear_ui() -> void:
 	editor = null
 	pause_box = null
 	lab = null
+	mitosis_box = null
 
 
 func _root() -> Control:
@@ -520,6 +532,10 @@ func open_editor() -> void:
 	if editor != null:
 		return
 	get_tree().paused = true
+	var fixed: int = Run.design.repair_all()
+	if fixed > 0 and arena != null and arena.player != null and is_instance_valid(arena.player):
+		arena.player.part_hp.clear()
+		arena.player.refresh_stats()
 	editor = CellEditor.new()
 	editor.theme = ui_theme
 	ui_layer.add_child(editor)
@@ -549,6 +565,70 @@ func _show_pause() -> void:
 	_btn(vb, "Lauf aufgeben", func():
 		_hide_pause()
 		on_player_died())
+
+
+# ------------------------------------------------------------------ Mitose-Stufen
+
+func show_mitosis() -> void:
+	get_tree().paused = true
+	mitosis_cards = Run.mitosis_choices()
+	var root := _root()
+	mitosis_box = root
+	var bgc := ColorRect.new()
+	bgc.color = Color(0.0, 0.03, 0.04, 0.6)
+	bgc.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	root.add_child(bgc)
+	var cc := CenterContainer.new()
+	cc.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	root.add_child(cc)
+	var vb := VBoxContainer.new()
+	vb.add_theme_constant_override("separation", 18)
+	cc.add_child(vb)
+	_label(vb, "Mitose · Stufe %d" % Run.mito_level, 38, Color(0.5, 1.0, 0.8))
+	_label(vb, "Deine Zelle teilt sich und behält das Beste. Wähle eine Entwicklung [1–3].", 17, Color(0.75, 0.9, 1.0))
+	var hb := HBoxContainer.new()
+	hb.add_theme_constant_override("separation", 18)
+	vb.add_child(hb)
+	for i in mitosis_cards.size():
+		var c: Dictionary = mitosis_cards[i]
+		var panel := PanelContainer.new()
+		panel.custom_minimum_size = Vector2(300, 230)
+		hb.add_child(panel)
+		var cv := VBoxContainer.new()
+		cv.add_theme_constant_override("separation", 10)
+		panel.add_child(cv)
+		_label(cv, "[%d]" % (i + 1), 14, Color(0.6, 0.7, 0.8))
+		_label(cv, c["title"], 26, c["col"])
+		var dl := _label(cv, c["desc"], 16, Color(0.8, 0.88, 0.95))
+		dl.custom_minimum_size = Vector2(270, 70)
+		if c["id"] == "attr":
+			_label(cv, "Aktuell: %d" % int(Run.attr[c["attr"]]), 14, Color(0.6, 0.75, 0.85))
+		_btn(cv, "Wählen", _pick_mitosis.bind(i))
+	var line := "Angriff %d · Stoffwechsel %d · Membran %d" % [int(Run.attr["atk"]), int(Run.attr["met"]), int(Run.attr["mem"])]
+	_label(vb, line, 15, Color(0.65, 0.8, 0.9))
+	if Run.autopilot:
+		_pick_mitosis.call_deferred(0)
+
+
+func _pick_mitosis(i: int) -> void:
+	if mitosis_box == null or i < 0 or i >= mitosis_cards.size():
+		return
+	var c: Dictionary = mitosis_cards[i]
+	var msg: String = Run.apply_mitosis(c)
+	if arena != null and is_instance_valid(arena) and arena.player != null and is_instance_valid(arena.player):
+		var p = arena.player
+		if c["id"] == "rest":
+			p.part_hp.clear()
+		p.refresh_stats()
+		if c["id"] == "rest":
+			p.heal(p.max_hp * 0.4)
+		if c["id"] == "attr" and c["attr"] == "mem":
+			p.heal(8.0)
+		arena.fx.ring(p.global_position, p.radius * 3.0, PartDraw.glow(c["col"], 2.0), 0.6)
+	hud.toast(msg, c["col"])
+	mitosis_box.queue_free()
+	mitosis_box = null
+	get_tree().paused = false
 
 
 func _hide_pause() -> void:

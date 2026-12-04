@@ -255,6 +255,11 @@ static func draw_part(ci: CanvasItem, shape: String, p: Vector2, d: Vector2, c: 
 				var x2: float = sin(t * 4.0 + k * 0.9) * s * 0.3
 				ci.draw_circle(p + d * u2 + d.orthogonal() * x2, s * 0.1, glow(c, 1.5))
 				ci.draw_circle(p + d * u2 - d.orthogonal() * x2, s * 0.1, glow(c.lightened(0.3), 1.3))
+		"zyto":
+			for k in 3:
+				var u := Vector2.from_angle(k * PI / 3.0 + 0.3)
+				ci.draw_line(p - u * s * 0.75, p + u * s * 0.75, with_a(glow(c, 1.3), 0.8), 1.4 * w, true)
+			ci.draw_circle(p, s * 0.16, glow(c, 1.6))
 		_:
 			blob(ci, p, s * 0.55, c)
 
@@ -283,19 +288,19 @@ static func draw_cell(ci: CanvasItem, d: CellDesign, t: float, opts: Dictionary 
 	# Weapon-Index pro Teil (für Animationen)
 	var widx := {}
 	var wi := 0
-	for i in d.parts.size():
-		if PartDB.PARTS[d.parts[i]["inst"]["id"]].has("weapon"):
-			widx[i] = wi
-			wi += 1
+	for w in d.get_stats()["weapons"]:
+		widx[int(w.get("part", -1))] = wi
+		wi += 1
 	# 1) Anhänge (unter der Membran)
 	for i in d.parts.size():
 		var p: Dictionary = d.parts[i]
 		var def: Dictionary = PartDB.PARTS[p["inst"]["id"]]
-		if not is_appendage(def["cat"], def["shape"]):
+		if not is_appendage(def["cat"], def["shape"]) or bool(p.get("broken", false)):
 			continue
 		var an: float = float(anims[widx[i]]) if widx.has(i) and widx[i] < anims.size() else 0.0
+		var ac: Color = def["col"] if d.is_active(i) else (def["col"] as Color).darkened(0.55)
 		draw_part(ci, def["shape"], CellDesign.hex_to_px(int(p["q"]), int(p["r"])), CellDesign.dir_vec(int(p["rot"])),
-			def["col"], t, s, an)
+			ac, t, s, an)
 	# 2) Membran (durchscheinend, 2,5D-Verlauf)
 	ci.draw_colored_polygon(pts, Color(col.r * 0.6, col.g * 0.6, col.b * 0.6, 0.55))
 	var inner := PackedVector2Array()
@@ -334,6 +339,11 @@ static func draw_cell(ci: CanvasItem, d: CellDesign, t: float, opts: Dictionary 
 		var pc: Color = def["col"]
 		if def["cat"] == "core":
 			pc = col.lerp(pc, 0.5)
+		if bool(p.get("broken", false)):
+			ci.draw_circle(CellDesign.hex_to_px(int(p["q"]), int(p["r"])), s * 0.35, Color(0.15, 0.08, 0.08, 0.6))
+			continue
+		if not d.is_active(i):
+			pc = pc.darkened(0.55)
 		draw_part(ci, def["shape"], CellDesign.hex_to_px(int(p["q"]), int(p["r"])), CellDesign.dir_vec(int(p["rot"])),
 			pc, t, s, an)
 	# 4) Umriss und Glanzlicht

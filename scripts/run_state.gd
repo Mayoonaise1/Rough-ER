@@ -10,6 +10,12 @@ var biomass := 0
 var dna := 0
 var growth := 0
 var growth_hp := 0.0
+# Mitose-Stufen und Grundwerte
+var mito_xp := 0.0
+var mito_level := 0
+var pending_levels := 0
+var attr := {"atk": 0, "met": 0, "mem": 0}
+var bonus_stats := {}
 var kills := 0
 var rooms_cleared := 0
 var hp := -1.0
@@ -47,11 +53,106 @@ func new_run(arch_id: String) -> void:
 	dna = 0
 	growth = 0
 	growth_hp = 0.0
+	mito_xp = 0.0
+	mito_level = 0
+	pending_levels = 0
+	attr = {"atk": 0, "met": 0, "mem": 0}
+	bonus_stats = {}
+	design.attrs = attr
+	design.bonus = bonus_stats
 	kills = 0
 	rooms_cleared = 0
 	hp = -1.0
 	active = true
 	current = {"type": "combat", "biome": "ursuppe", "segment": 0, "room_index": 0}
+
+
+## Biomasse, die bis zur nächsten Mitose-Stufe nötig ist.
+func mito_need() -> float:
+	return 22.0 + mito_level * 16.0
+
+
+## Biomasse füllt den Wachstumsbalken. Gibt die Zahl neuer Stufen zurück.
+func add_mito_xp(v: float) -> int:
+	mito_xp += v
+	var gained := 0
+	while mito_xp >= mito_need():
+		mito_xp -= mito_need()
+		mito_level += 1
+		gained += 1
+	pending_levels += gained
+	return gained
+
+
+const ATTR_INFO := {
+	"atk": {"name": "Angriff", "col": Color(1.0, 0.45, 0.4), "desc": "+8 % Wirkung aller Waffen-Teile"},
+	"met": {"name": "Stoffwechsel", "col": Color(1.0, 0.85, 0.35), "desc": "+8 % Wirkung von Fortbewegung und Organellen, +0,3 Regeneration"},
+	"mem": {"name": "Membran", "col": Color(0.45, 0.8, 1.0), "desc": "+8 % Wirkung von Schutz-Teilen, +8 Leben"},
+}
+
+
+## Drei Auswahlkarten für eine Mitose-Stufe; mindestens eine ist ein Grundwert.
+func mitosis_choices() -> Array:
+	var pool: Array = []
+	for k in ["atk", "met", "mem"]:
+		pool.append({"id": "attr", "attr": k, "w": 3.0, "title": "%s +1" % ATTR_INFO[k]["name"], "desc": ATTR_INFO[k]["desc"], "col": ATTR_INFO[k]["col"]})
+	pool.append({"id": "cap", "w": 1.0, "title": "Zellvergrößerung", "desc": "+1 Kapazität für Teile", "col": Color(0.5, 1.0, 0.4)})
+	pool.append({"id": "bud", "w": 1.4, "title": "Knospung", "desc": "Ein neues Teil (mindestens Ungewöhnlich) ins Inventar", "col": Color(0.6, 1.0, 0.9)})
+	pool.append({"id": "mutate", "w": 1.0, "title": "Spontanmutation", "desc": "Ein zufälliges Teil steigt eine Raritätsstufe auf", "col": Color(1.0, 0.85, 0.4)})
+	pool.append({"id": "rest", "w": 1.0 if hp < 0.0 else 2.0, "title": "Zellruhe", "desc": "Heilt 40 % Leben und lässt abgerissene Teile nachwachsen", "col": Color(1.0, 0.55, 0.65)})
+	match arch:
+		"bakterie":
+			pool.append({"id": "stat", "stat": "resist_gain", "v": 30.0, "w": 1.2, "title": "Resistenzgene", "desc": "+30 % schnellerer Resistenzaufbau", "col": Color(0.5, 1.0, 0.8)})
+		"amoebe":
+			pool.append({"id": "stat", "stat": "engulf_pct", "v": 6.0, "w": 1.2, "title": "Große Nahrungsvakuole", "desc": "+6 % Phagozytose-Schwelle", "col": Color(1.0, 0.7, 0.5)})
+		"virus":
+			pool.append({"id": "stat", "stat": "host_cap", "v": 1.0, "w": 1.2, "title": "Replikase", "desc": "+1 gleichzeitiger Wirt", "col": Color(0.85, 0.6, 1.0)})
+	var out: Array = []
+	var attr_cards: Array = pool.filter(func(c): return c["id"] == "attr")
+	out.append(attr_cards[rng.randi() % attr_cards.size()])
+	pool.erase(out[0])
+	while out.size() < 3 and not pool.is_empty():
+		var tot := 0.0
+		for c in pool:
+			tot += float(c["w"])
+		var r := rng.randf() * tot
+		for c in pool:
+			r -= float(c["w"])
+			if r <= 0.0:
+				out.append(c)
+				pool.erase(c)
+				break
+	out.shuffle()
+	return out
+
+
+## Wendet eine Mitose-Karte an. Gibt einen Toast-Text zurück.
+func apply_mitosis(c: Dictionary) -> String:
+	pending_levels = maxi(0, pending_levels - 1)
+	match c["id"]:
+		"attr":
+			attr[c["attr"]] = int(attr[c["attr"]]) + 1
+			design.attrs = attr
+			design.mark_dirty()
+			return "%s steigt auf %d" % [ATTR_INFO[c["attr"]]["name"], int(attr[c["attr"]])]
+		"cap":
+			growth += 1
+			return "Zellvergrößerung! Kapazität: %d" % capacity()
+		"bud":
+			var inst := PartDB.roll_part(rng, difficulty(current) + 2.0, Meta.luck(), 1)
+			inventory.append(inst)
+			return "Knospung: " + PartDB.inst_title(inst)
+		"mutate":
+			return mutate_random()
+		"rest":
+			design.repair_all()
+			return "Zellruhe"
+		"stat":
+			bonus_stats[c["stat"]] = float(bonus_stats.get(c["stat"], 0.0)) + float(c["v"])
+			design.bonus = bonus_stats
+			design.mark_dirty()
+			return c["title"]
+	return ""
 
 
 func capacity() -> int:

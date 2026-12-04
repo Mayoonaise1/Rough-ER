@@ -16,11 +16,16 @@ var cell_name: String = "Namenlose Zelle"
 var wobble: float = 1.0
 var arch: String = "bakterie"
 var look: String = ""
+var attrs: Dictionary = {}  # Grundwerte des Spielers (atk, met, mem); leer bei Gegnern
+var bonus: Dictionary = {}  # Zusatzwerte aus Mitose-Karten
 
 var _dirty := true
 var _stats: Dictionary = {}
 var _radii := PackedFloat32Array()
 var _extent := HEX
+var _active: Array = []
+var _power: Array = []
+var _links: Array = []
 
 
 static func hex_to_px(q: int, r: int) -> Vector2:
@@ -159,7 +164,7 @@ func can_place_group(h: Vector2i) -> bool:
 func count_parts() -> int:
 	var n := 0
 	for i in range(1, parts.size()):
-		if not bool(parts[i].get("copy", false)):
+		if not bool(parts[i].get("copy", false)) and not PartDB.PARTS[parts[i]["inst"]["id"]].get("free_slot", false):
 			n += 1
 	return n
 
@@ -276,6 +281,98 @@ func extent() -> float:
 	return _extent
 
 
+## Verbindung vom Kern: Pfadlänge über angebaute Teile (Zytoskelett kostet nichts).
+## Abgeschossene Teile leiten nicht; abgetrennte Teile sind inaktiv (-1).
+func _power_dist() -> Dictionary:
+	var dist := {}
+	if rule() != "grid":
+		dist[Vector2i.ZERO] = 0
+		for p in parts:
+			var h := Vector2i(int(p["q"]), int(p["r"]))
+			if not bool(p.get("broken", false)):
+				dist[h] = 0 if PartDB.PARTS[p["inst"]["id"]]["cat"] == "struct" else hex_dist(h, Vector2i.ZERO)
+		return dist
+	var occ := {}
+	for p in parts:
+		if not bool(p.get("broken", false)):
+			occ[Vector2i(int(p["q"]), int(p["r"]))] = PartDB.PARTS[p["inst"]["id"]]["cat"] == "struct"
+	dist[Vector2i.ZERO] = 0
+	var dq: Array = [Vector2i.ZERO]
+	while not dq.is_empty():
+		var cur: Vector2i = dq.pop_front()
+		for d in DIRS:
+			var n: Vector2i = cur + (d as Vector2i)
+			if not occ.has(n):
+				continue
+			var cost: int = 0 if occ[n] else 1
+			var nd: int = int(dist[cur]) + cost
+			if not dist.has(n) or nd < int(dist[n]):
+				dist[n] = nd
+				if cost == 0:
+					dq.push_front(n)
+				else:
+					dq.push_back(n)
+	return dist
+
+
+## Kraftfaktor eines Teils nach Entfernung vom Kern.
+static func power_factor(d: int) -> float:
+	return clampf(1.0 - 0.1 * float(maxi(0, d - 2)), 0.6, 1.0)
+
+
+func is_active(idx: int) -> bool:
+	get_stats()
+	return idx < _active.size() and _active[idx]
+
+
+func part_power(idx: int) -> float:
+	get_stats()
+	return _power[idx] if idx < _power.size() else 1.0
+
+
+func links() -> Array:
+	get_stats()
+	return _links
+
+
+func part_links(idx: int) -> Array:
+	get_stats()
+	var out: Array = []
+	for l in _links:
+		if int(l["dst"]) == idx:
+			out.append(l)
+	return out
+
+
+func any_broken() -> bool:
+	for p in parts:
+		if bool(p.get("broken", false)):
+			return true
+	return false
+
+
+func repair_all() -> int:
+	var n := 0
+	for p in parts:
+		if bool(p.get("broken", false)):
+			p.erase("broken")
+			n += 1
+	if n > 0:
+		mark_dirty()
+	return n
+
+
+func _attr_mult(cat: String) -> float:
+	match cat:
+		"weapon":
+			return 1.0 + 0.08 * float(attrs.get("atk", 0))
+		"move", "utility":
+			return 1.0 + 0.08 * float(attrs.get("met", 0))
+		"defense":
+			return 1.0 + 0.08 * float(attrs.get("mem", 0))
+	return 1.0
+
+
 func _recompute() -> void:
 	var s := {}
 	for k in PartDB.STAT_NAMES.keys():
@@ -286,34 +383,101 @@ func _recompute() -> void:
 	var thrust: Array = []
 	var weapons: Array = []
 	var mass := 0.0
-	for p in parts:
+	var dist := _power_dist()
+	var by_hex := {}
+	for i in parts.size():
+		by_hex[Vector2i(int(parts[i]["q"]), int(parts[i]["r"]))] = i
+	_active.resize(parts.size())
+	_power.resize(parts.size())
+	_links = []
+	# Nachbarschaftseffekte sammeln
+	var fx_of: Array = []
+	for i in parts.size():
+		var h := Vector2i(int(parts[i]["q"]), int(parts[i]["r"]))
+		var alive: bool = not bool(parts[i].get("broken", false)) and dist.has(h)
+		_active[i] = alive
+		_power[i] = power_factor(int(dist.get(h, 0))) if alive else 0.0
+		fx_of.append({})
+	for i in parts.size():
+		if not _active[i]:
+			continue
+		var h := Vector2i(int(parts[i]["q"]), int(parts[i]["r"]))
+		var dst_inst: Dictionary = parts[i]["inst"]
+		for d in DIRS:
+			var nh: Vector2i = h + (d as Vector2i)
+			if not by_hex.has(nh):
+				continue
+			var j: int = by_hex[nh]
+			if not _active[j]:
+				continue
+			var sid: String = parts[j]["inst"]["id"]
+			for rule_d in PartDB.LINK_RULES:
+				var srcs: Array = rule_d["src"]
+				if not srcs.has(sid) or not PartDB.link_match(str(rule_d["dst"]), sid, srcs, dst_inst):
+					continue
+				var f: Dictionary = fx_of[i]
+				for k in rule_d["fx"]:
+					var v: float = float(rule_d["fx"][k])
+					if k.ends_with("_mult"):
+						f[k] = float(f.get(k, 1.0)) * v
+					else:
+						f[k] = float(f.get(k, 0.0)) + v
+				_links.append({"src": j, "dst": i, "a": nh, "b": h, "text": rule_d["text"]})
+	for i in parts.size():
+		if not _active[i]:
+			continue
+		var p: Dictionary = parts[i]
 		var inst: Dictionary = p["inst"]
 		var def: Dictionary = PartDB.PARTS[inst["id"]]
+		var f: Dictionary = fx_of[i]
+		var pw: float = _power[i]
 		var m: float = PartDB.rarity_mult(int(inst["rarity"]))
 		var pos := hex_to_px(int(p["q"]), int(p["r"]))
 		var dir := dir_vec(int(p["rot"]))
 		var st: Dictionary = def.get("stats", {})
+		var cat_m: float = _attr_mult(def["cat"])
+		var sm: float = float(f.get("stat_mult", 1.0)) * pw * cat_m
 		for k in st:
 			var v: float = float(st[k])
-			s[k] = float(s.get(k, 0.0)) + (v * m if v > 0.0 else v)
+			s[k] = float(s.get(k, 0.0)) + (v * m * sm if v > 0.0 else v)
+		var mm: float = float(f.get("mods_mult", 1.0))
 		for mod in inst["mods"]:
-			s[mod[0]] = float(s.get(mod[0], 0.0)) + float(mod[1])
+			s[mod[0]] = float(s.get(mod[0], 0.0)) + float(mod[1]) * mm
+		s["armor"] = float(s.get("armor", 0.0)) + float(f.get("armor_add", 0.0))
 		if def.has("thrust"):
-			thrust.append(-dir * float(def["thrust"]) * m)
+			thrust.append(-dir * float(def["thrust"]) * m * pw * cat_m * float(f.get("thrust_mult", 1.0)))
 		mass += float(def.get("mass", 1.0))
 		if def.has("weapon"):
 			var w: Dictionary = (def["weapon"] as Dictionary).duplicate()
+			var dm: float = m * pw * cat_m * float(f.get("dmg_mult", 1.0))
 			for key in ["dmg", "dps", "poison", "power", "pulse_dmg"]:
 				if w.has(key):
-					w[key] = float(w[key]) * m
+					w[key] = float(w[key]) * dm
 			if w.has("radius"):
 				w["radius"] = float(w["radius"]) * (1.0 + (m - 1.0) * 0.3)
+			if w.has("cd") and w["type"] != "dash":
+				w["cd"] = float(w["cd"]) * float(f.get("cd_mult", 1.0))
+			if w.has("size"):
+				w["size"] = float(w["size"]) * float(f.get("size_mult", 1.0))
+			if f.has("poison_add"):
+				w["poison"] = float(w.get("poison", 0.0)) + float(f["poison_add"]) * m
+			if f.has("stun_add"):
+				w["stun"] = float(w.get("stun", 0.0)) + float(f["stun_add"])
+			if f.has("heal_add"):
+				w["heal"] = float(w.get("heal", 0.0)) + float(f["heal_add"])
+			if f.has("crit_add"):
+				w["crit"] = float(f["crit_add"])
 			if w["type"] == "shooter":
 				w["pierce"] = int(w["pierce"])
 			w["pos"] = pos + dir * HEX * 0.7
 			w["dir"] = dir
 			w["id"] = inst["id"]
+			w["part"] = i
 			weapons.append(w)
+	s["hp"] = float(s["hp"]) + 8.0 * float(attrs.get("mem", 0))
+	s["regen"] = float(s["regen"]) + 0.3 * float(attrs.get("met", 0))
+	for k in bonus:
+		s[k] = float(s.get(k, 0.0)) + float(bonus[k])
 	s["thrust_vecs"] = thrust
 	s["weapons"] = weapons
 	s["mass_factor"] = 1.0 + maxf(0.0, mass - 2.0) * 0.055

@@ -17,6 +17,7 @@ var symmetry := true
 var tab := "inv"
 var fusion_sel: Array = []
 var hover_hex := Vector2i(999, 999)
+var preview_links: Array = []
 var t := 0.0
 var grid_center := Vector2.ZERO
 var grid_scale := 2.5
@@ -301,15 +302,77 @@ func _build_look() -> void:
 
 func _update_info() -> void:
 	var txt := ""
+	preview_links = []
 	if selected >= 0 and selected < Run.inventory.size():
 		txt = PartDB.inst_rich(Run.inventory[selected])
+		if _in_grid(hover_hex) and design.can_place_group(hover_hex):
+			var tmp := design.copy()
+			tmp.add_part(PartDB.make_inst(Run.inventory[selected]["id"], 0), hover_hex.x, hover_hex.y, _place_rot(hover_hex))
+			var ni: int = tmp.parts.size() - 1
+			for l in tmp.links():
+				if int(l["src"]) == ni or int(l["dst"]) == ni:
+					preview_links.append(l)
+			if not preview_links.is_empty():
+				txt += "\n[color=#7fffd4][b]Verbindungen hier:[/b][/color]"
+				for l in preview_links:
+					txt += "\n[color=#7fffd4]• %s → %s: %s[/color]" % [_pname(tmp, int(l["src"])), _pname(tmp, int(l["dst"])), l["text"]]
+			var pw: float = tmp.part_power(ni)
+			if pw < 1.0:
+				txt += "\n[color=#ff9977]Weit vom Kern: %d %% Kraft (Zytoskelett hilft)[/color]" % int(pw * 100.0)
 	else:
 		var idx := design.index_at(hover_hex.x, hover_hex.y)
 		if idx >= 0:
-			txt = PartDB.inst_rich(design.parts[idx]["inst"])
+			txt = PartDB.inst_rich(design.parts[idx]["inst"]) + _link_info(idx)
 		else:
 			txt = "[color=#8899aa]Fahre über ein Teil oder wähle eines im Inventar.[/color]"
 	info_label.text = txt
+
+
+func _pname(d: CellDesign, i: int) -> String:
+	return str(PartDB.PARTS[d.parts[i]["inst"]["id"]]["name"])
+
+
+func _link_info(idx: int) -> String:
+	var out := ""
+	if idx > 0:
+		if not design.is_active(idx):
+			out += "\n[color=#ff6655]Inaktiv: nicht mit dem Kern verbunden oder abgeschossen.[/color]"
+		elif design.part_power(idx) < 1.0:
+			out += "\n[color=#ff9977]Weit vom Kern: %d %% Kraft (Zytoskelett hilft)[/color]" % int(design.part_power(idx) * 100.0)
+	for l in design.links():
+		if int(l["dst"]) == idx:
+			out += "\n[color=#7fffd4]← %s: %s[/color]" % [_pname(design, int(l["src"])), l["text"]]
+		elif int(l["src"]) == idx:
+			out += "\n[color=#9fd8ff]→ verstärkt %s: %s[/color]" % [_pname(design, int(l["dst"])), l["text"]]
+	return out
+
+
+func _draw_links() -> void:
+	var lst: Array = design.links().duplicate()
+	for l in preview_links:
+		lst.append(l)
+	var seen := {}
+	for l in lst:
+		var a := CellDesign.hex_to_px((l["a"] as Vector2i).x, (l["a"] as Vector2i).y)
+		var b := CellDesign.hex_to_px((l["b"] as Vector2i).x, (l["b"] as Vector2i).y)
+		var key := "%s>%s" % [l["a"], l["b"]]
+		if seen.has(key):
+			continue
+		seen[key] = true
+		var col := Color(0.5, 2.0, 1.6, 0.85)
+		draw_line(a, b, PartDraw.with_a(col, 0.35), 4.5, true)
+		draw_line(a, b, col, 1.6, true)
+		for o in 2:
+			var k: float = fposmod(t * 1.2 + a.x * 0.01 + o * 0.5, 1.0)
+			draw_circle(a.lerp(b, k), 2.2, Color(1.4, 2.2, 2.0))
+		draw_circle(b, 3.0, PartDraw.with_a(col, 0.6))
+	for i in range(1, design.parts.size()):
+		var c := CellDesign.hex_to_px(int(design.parts[i]["q"]), int(design.parts[i]["r"]))
+		if not design.is_active(i):
+			draw_line(c + Vector2(-5, -5), c + Vector2(5, 5), Color(1.6, 0.3, 0.3), 1.5, true)
+			draw_line(c + Vector2(-5, 5), c + Vector2(5, -5), Color(1.6, 0.3, 0.3), 1.5, true)
+		elif design.part_power(i) < 1.0:
+			draw_arc(c, CellDesign.HEX * 0.55, 0.0, TAU * design.part_power(i), 20, Color(1.6, 0.6, 0.3, 0.7), 1.2, true)
 
 
 func _stats_text() -> String:
@@ -318,7 +381,7 @@ func _stats_text() -> String:
 	var back := design.speed_in_dir(Vector2.LEFT)
 	var side := (design.speed_in_dir(Vector2.UP) + design.speed_in_dir(Vector2.DOWN)) * 0.5
 	var hp: float = float(s["hp"]) + Run.hp_bonus()
-	var txt := "[b]Deine Zelle[/b]\n"
+	var txt := "[b]Deine Zelle[/b]  [color=#88ffcc]Mitose %d · Angriff %d · Stoffwechsel %d · Membran %d[/color]\n" % [Run.mito_level, int(Run.attr["atk"]), int(Run.attr["met"]), int(Run.attr["mem"])]
 	txt += "Leben %d · Panzerung %d · Ausweichen %d%%\n" % [int(hp), int(s["armor"]), int(s["dodge"])]
 	txt += "Energie %d (+%.1f/s) · Regeneration %.1f/s\n" % [int(s["energy"]), float(s["energy_regen"]), float(s["regen"])]
 	txt += "Tempo vorn %d · hinten %d · seitlich %d · Drehen %.1f\n" % [int(fwd), int(back), int(side), design.turn_rate()]
@@ -520,6 +583,7 @@ func _draw() -> void:
 				col = Color(1.0, 1.0, 1.0, 0.5)
 			draw_polyline(PartDraw.closed(PartDraw.hexagon(c, CellDesign.HEX * 0.98)), col, 1.0, true)
 	PartDraw.draw_cell(self, design, t, {"shadow": Vector2(4, -6), "arrows": true})
+	_draw_links()
 	if placing and _in_grid(hover_hex) and design.is_free(hover_hex.x, hover_hex.y):
 		var inst: Dictionary = Run.inventory[selected]
 		var def: Dictionary = PartDB.PARTS[inst["id"]]

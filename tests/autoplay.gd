@@ -60,6 +60,11 @@ func _run() -> void:
 		Run.autopilot = true
 		main.start_run(aid)
 		await wait(1.5)
+		# Für den Ablauftest robuster machen (Autopilot ist kein Balance-Maßstab)
+		if main.arena != null and main.arena.player != null:
+			main.arena.player.hp_mult = 2.5
+			main.arena.player.refresh_stats()
+			main.arena.player.hp = main.arena.player.max_hp
 		await shot(aid + "_start")
 		for i in 6:
 			await wait(3.0)
@@ -78,10 +83,56 @@ func _run() -> void:
 			if c.team == 1:
 				c.die(a.player)
 		a.waves_left = 0
+		if a.player != null and is_instance_valid(a.player):
+			a.player.hp = a.player.max_hp
+			a.player.poison_t = 0.0
 		await wait(1.0)
 		_log_state(aid + " gesäubert")
+		# Mitose-Stufe: Auswahl anzeigen und wählen
+		Run.autopilot = false
+		Run.add_mito_xp(Run.mito_need() + 1.0)
+		await wait(0.5)
+		await shot(aid + "_mitose")
+		var lv_before: Dictionary = Run.attr.duplicate()
+		main._pick_mitosis(0)
+		print("Mitose-Stufe %d · Grundwerte vorher %s nachher %s · offen=%s" % [Run.mito_level, lv_before, Run.attr, main.mitosis_box != null])
+		Run.autopilot = true
 		Run.inventory.append(PartDB.roll_part(Run.rng, 3.0, 0.0, 2))
+		# Nachbarschaft: Mitochondrium neben die erste Waffe setzen, Zytoskelett testen
+		var d: CellDesign = Run.design
+		var wh := Vector2i(1, 0)
+		for prt in d.parts:
+			if PartDB.PARTS[prt["inst"]["id"]].has("weapon"):
+				wh = Vector2i(int(prt["q"]), int(prt["r"]))
+				break
+		for wid in ["mito", "zyto"]:
+			var spot := PartDB.random_free_spot(d, Run.rng, d.max_r())
+			for dv in CellDesign.DIRS:
+				var nh: Vector2i = wh + (dv as Vector2i)
+				if d.can_place_group(nh):
+					spot = nh
+					break
+			if d.can_place_group(spot):
+				d.add_group(PartDB.make_inst(wid, 1), spot.x, spot.y, CellDesign.outward_rot(spot.x, spot.y))
+		a.on_design_changed()
+		var ltxt: Array = []
+		for l in d.links():
+			ltxt.append(str(l["text"]))
+		print("Verbindungen: %d %s" % [d.links().size(), ltxt])
+		# Treffer auf Teile: ein Teil abreißen
+		var bi := -1
+		for i in range(1, d.parts.size()):
+			if d.is_active(i):
+				bi = i
+				break
+		if bi > 0 and a.player != null and is_instance_valid(a.player):
+			var wn: int = (a.player.stats["weapons"] as Array).size()
+			a.player._break_part(bi)
+			print("Teil abgerissen: %s · Waffen %d -> %d · kaputt=%s" % [d.parts[bi]["inst"]["id"], wn, (a.player.stats["weapons"] as Array).size(), d.any_broken()])
+			await wait(0.4)
+			await shot(aid + "_teil_ab")
 		main.open_editor()
+		print("Nach Evo-Knoten repariert: kaputt=%s" % d.any_broken())
 		await wait(0.6)
 		await shot(aid + "_editor")
 		main.editor._close()

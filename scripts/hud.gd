@@ -59,6 +59,13 @@ func _draw_vignette() -> void:
 
 
 func _draw_arch_info(p, y: float) -> void:
+	var nb := 0
+	for prt in Run.design.parts:
+		if bool(prt.get("broken", false)):
+			nb += 1
+	if nb > 0:
+		_text(Vector2(24, y), "Abgerissene Teile: %d – am Evo-Knoten nachwachsen lassen" % nb, 15, Color(1.0, 0.55, 0.45))
+		y += 20.0
 	match Run.arch:
 		"bakterie":
 			var parts: Array = []
@@ -99,8 +106,10 @@ func _draw() -> void:
 		_bar(Vector2(24, 56), Vector2(260, 12), p.energy / p.max_energy, Color(0.3, 0.7, 1.0))
 		var dash_ready: bool = p.dash_cd <= 0.0
 		_text(Vector2(296, 68), "Sprint" if dash_ready else "Sprint …", 13, Color(0.6, 0.9, 1.0) if dash_ready else Color(0.5, 0.5, 0.6))
-	_text(Vector2(24, 100), "Biomasse: %d" % Run.biomass, 18, Color(0.5, 1.0, 0.5))
-	_text(Vector2(24, 124), "DNA: %d" % Run.dna, 18, Color(0.55, 0.8, 1.0))
+	_bar(Vector2(24, 76), Vector2(260, 8), Run.mito_xp / Run.mito_need(), Color(0.4, 1.0, 0.7))
+	_text(Vector2(296, 86), "Mitose %d · A%d S%d M%d" % [Run.mito_level, int(Run.attr["atk"]), int(Run.attr["met"]), int(Run.attr["mem"])], 13, Color(0.6, 1.0, 0.8))
+	_text(Vector2(24, 106), "Biomasse: %d" % Run.biomass, 18, Color(0.5, 1.0, 0.5))
+	_text(Vector2(24, 128), "DNA: %d" % Run.dna, 18, Color(0.55, 0.8, 1.0))
 	_text(Vector2(24, 148), "%s · Teile: %d / %d" % [Run.arch_def()["name"], Run.design.count_parts(), Run.capacity()], 16, Color(0.85, 0.85, 0.95))
 	if p != null and is_instance_valid(p):
 		_draw_arch_info(p, 172.0)

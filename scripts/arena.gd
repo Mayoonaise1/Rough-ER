@@ -408,6 +408,7 @@ func _boss_logic() -> void:
 func on_design_changed() -> void:
 	if player != null and is_instance_valid(player):
 		player.design = Run.design
+		player.part_hp.clear()
 		player.hp_bonus = Run.hp_bonus()
 		player.refresh_stats()
 
@@ -501,6 +502,8 @@ func spawn_projectile(src: Cell, pos: Vector2, dir: Vector2, w: Dictionary) -> v
 	p.life = float(w.get("life", 1.0))
 	p.poison = float(w.get("poison", 0.0))
 	p.slow = float(w.get("slow", 0.0))
+	p.stun = float(w.get("stun", 0.0))
+	p.crit = float(w.get("crit", 0.0))
 	p.homing = bool(w.get("homing", false))
 	p.size = float(w.get("size", 6.0)) * (1.2 if src.is_boss else 1.0)
 	var c: Color = PartDB.PARTS[w["id"]]["col"]
@@ -674,6 +677,9 @@ func collect(p: Pickup) -> void:
 		"bio":
 			var v := int(round(p.value * (1.0 + float(player.stats["bio_pct"]) / 100.0)))
 			Run.biomass += v
+			if Run.add_mito_xp(v) > 0:
+				fx.ring(player.global_position, player.radius * 4.0, Color(0.6, 2.0, 1.6), 0.7)
+				fx.text(player.global_position + Vector2(0, -player.radius - 20), "Mitose!", Color(0.7, 2.0, 1.7), 22)
 		"dna":
 			var v2 := int(round(p.value * (1.0 + float(player.stats["dna_pct"]) / 100.0)))
 			Run.dna += v2

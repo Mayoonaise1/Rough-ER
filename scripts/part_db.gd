@@ -142,6 +142,10 @@ var PARTS := {
 		"cat": "utility", "col": Color(1.0, 1.0, 0.5), "shape": "peroxi", "unlock": 85,
 		"stats": {"poison_pct": 40.0, "explode_kill": 8.0}, "mass": 0.4},
 
+	# ---------- Struktur ----------
+	"zyto": {"name": "Zytoskelett", "desc": "Leitbahn: Teile, die über sie mit dem Kern verbunden sind, verlieren keine Kraft durch Entfernung. Belegt keinen Platz.",
+		"cat": "struct", "col": Color(0.55, 0.95, 0.85), "shape": "zyto", "unlock": 0, "free_slot": true, "mass": 0.1},
+
 	# ---------- Archetyp-Teile ----------
 	"endospore": {"arch": ["bakterie"], "name": "Endospore", "desc": "Überdauerungsform: rettet dich einmal pro Raum vor dem Tod.",
 		"cat": "defense", "col": Color(0.95, 0.85, 0.55), "shape": "endospore", "unlock": 50,
@@ -298,6 +302,72 @@ var ARCHETYPES := {
 		"hint": "Werde von einem deiner eigenen Ahnen getötet.", "color": Color(0.9, 0.4, 0.5), "style": "rod"},
 }
 const ARCH_ORDER := ["bakterie", "amoebe", "virus", "phage", "pilz", "nanobot", "parasit"]
+
+## Nachbarschaftsregeln: "src" verstärkt angrenzende Teile, die "dst" erfüllen.
+## dst: weapon, shooter, melee, spike, aimed (Schütze/Nahkampf), same, nucleus, defense, move, any
+var LINK_RULES := [
+	{"src": ["mito"], "dst": "weapon", "fx": {"cd_mult": 0.8}, "text": "+25 % Angriffstempo"},
+	{"src": ["golgi"], "dst": "weapon", "fx": {"cd_mult": 0.85}, "text": "+18 % Angriffstempo"},
+	{"src": ["ribosome"], "dst": "weapon", "fx": {"dmg_mult": 1.2}, "text": "+20 % Schaden"},
+	{"src": ["vacuole", "food_vac"], "dst": "shooter", "fx": {"size_mult": 1.4, "dmg_mult": 1.15}, "text": "größere Projektile, +15 % Schaden"},
+	{"src": ["eye"], "dst": "aimed", "fx": {"crit_add": 15.0}, "text": "+15 % Krit-Chance"},
+	{"src": ["toxin", "venom_spike"], "dst": "spike", "fx": {"poison_add": 5.0}, "text": "Stachel vergiftet"},
+	{"src": ["electro"], "dst": "shooter", "fx": {"stun_add": 0.15}, "text": "Projektile betäuben kurz"},
+	{"src": ["lyso"], "dst": "melee", "fx": {"heal_add": 0.15}, "text": "Biss heilt +15 %"},
+	{"src": ["flagellum", "twin_flagellum"], "dst": "same", "fx": {"thrust_mult": 1.2}, "text": "Geißelbündel: +20 % Schub"},
+	{"src": ["chloro"], "dst": "same", "fx": {"stat_mult": 1.5}, "text": "Chloroplasten-Kette: +50 % Wirkung"},
+	{"src": ["wall", "chitin", "capsomer", "endospore"], "dst": "nucleus", "fx": {"armor_add": 2.0}, "text": "Kernschutz: +2 Panzerung"},
+	{"src": ["ecto", "slime"], "dst": "defense", "fx": {"stat_mult": 1.3}, "text": "+30 % Schutzwirkung"},
+	{"src": ["peroxi"], "dst": "weapon", "fx": {"dmg_mult": 1.1, "poison_add": 2.0}, "text": "reaktive Waffe: Gift"},
+	{"src": ["plasmid"], "dst": "any", "fx": {"mods_mult": 1.5}, "text": "Mutationen +50 %"},
+	{"src": ["spikeprot"], "dst": "shooter", "fx": {"dmg_mult": 1.15}, "text": "+15 % Schaden"},
+	{"src": ["cilia"], "dst": "move", "fx": {"thrust_mult": 1.15}, "text": "+15 % Schub"},
+	{"src": ["mitosis"], "dst": "weapon", "fx": {"dmg_mult": 1.1}, "text": "+10 % Schaden"},
+]
+
+
+func link_match(dst: String, src_id: String, src_list: Array, dst_inst: Dictionary) -> bool:
+	var did: String = dst_inst["id"]
+	var def: Dictionary = PARTS[did]
+	var wt: String = str(def["weapon"]["type"]) if def.has("weapon") else ""
+	match dst:
+		"weapon":
+			return wt in ["melee", "shooter", "spike", "pulse", "aura"]
+		"shooter":
+			return wt == "shooter"
+		"melee":
+			return wt == "melee"
+		"spike":
+			return wt == "spike"
+		"aimed":
+			return wt == "shooter" or wt == "melee"
+		"same":
+			return src_list.has(did)
+		"nucleus":
+			return def["cat"] == "core"
+		"defense":
+			return def["cat"] == "defense"
+		"move":
+			return def.has("thrust")
+		"any":
+			return def["cat"] != "core" and def["cat"] != "struct"
+	return false
+
+
+## Maximale Haltbarkeit eines angebauten Teils (für Treffer auf einzelne Teile).
+func part_max_hp(inst: Dictionary) -> float:
+	var def: Dictionary = PARTS[inst["id"]]
+	var base := 22.0
+	match def["cat"]:
+		"defense":
+			base = 45.0
+		"weapon":
+			base = 28.0
+		"move":
+			base = 24.0
+		"struct":
+			base = 30.0
+	return base * (1.0 + int(inst["rarity"]) * 0.35)
 
 var _uid := 0
 

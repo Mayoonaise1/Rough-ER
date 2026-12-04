@@ -72,6 +72,9 @@ var infect_owner = null
 # Bakterie
 var resist := {"contact": 0.0, "proj": 0.0, "poison": 0.0, "area": 0.0}
 var cheat_used := false
+# Treffer auf einzelne Teile
+var part_hp := {}
+var last_hit_pos = null
 
 
 func setup(d: CellDesign, p_team: int, p_arena, opts: Dictionary = {}) -> void:
@@ -338,7 +341,7 @@ func _spike(w: Dictionary, idx: int) -> void:
 			hit_memory[key] = t + 0.4
 			var dmg: float = float(w["dmg"]) * (0.6 + spd / 220.0)
 			var wd: Vector2 = (w["dir"] as Vector2).rotated(rotation)
-			deal(h, dmg, {"contact": true, "poison": float(w.get("poison", 0.0)), "knock": wd * (150.0 + spd * 0.5)})
+			deal(h, dmg, {"contact": true, "poison": float(w.get("poison", 0.0)), "knock": wd * (150.0 + spd * 0.5), "at": tip})
 			_anim(idx)
 
 
@@ -363,7 +366,8 @@ func _melee(w: Dictionary, idx: int) -> void:
 			continue
 		if absf(wd.angle_to(to)) > arc * 0.5 and to.length() > h.radius:
 			continue
-		deal(h, float(w["dmg"]), {"contact": true, "heal": float(w.get("heal", 0.0)), "knock": wd * float(w.get("knock", 100.0))})
+		deal(h, float(w["dmg"]), {"contact": true, "heal": float(w.get("heal", 0.0)), "knock": wd * float(w.get("knock", 100.0)),
+			"crit": float(w.get("crit", 0.0)), "at": origin})
 
 
 func _shoot(w: Dictionary, idx: int) -> bool:
@@ -423,13 +427,15 @@ func deal(h, base: float, extra: Dictionary = {}) -> void:
 	if h == null or not is_instance_valid(h) or h.dead:
 		return
 	var dmg: float = base * dmg_mult * (1.0 + float(stats["dmg_pct"]) / 100.0)
-	var crit: bool = randf() * 100.0 < float(stats["crit"])
+	var crit: bool = randf() * 100.0 < float(stats["crit"]) + float(extra.get("crit", 0.0))
 	if crit:
 		dmg *= 2.0
 	var contact: bool = extra.get("contact", false)
 	var kind: String = str(extra.get("kind", "contact" if contact else "area"))
 	if _infects() and not h.is_boss:
 		h.infect_owner = _infect_source()
+	if extra.has("at"):
+		h.last_hit_pos = extra["at"]
 	var dealt: float = h.take_damage(dmg, self, crit, contact, extra.get("quiet", false), kind)
 	if dealt <= 0.0:
 		return
@@ -469,6 +475,9 @@ func take_damage(dmg: float, src, crit: bool = false, contact: bool = false, qui
 		d *= 1.0 + float(infect_owner.stats["infect_amp"]) / 100.0
 	if is_player and arch == "bakterie":
 		d = _resist_hit(d, kind)
+	if kind == "contact" or kind == "proj":
+		d = _part_hit(d, src)
+	last_hit_pos = null
 	hp -= d
 	flash = 1.0
 	if src != null:
@@ -485,6 +494,71 @@ func take_damage(dmg: float, src, crit: bool = false, contact: bool = false, qui
 			return d
 		die(src)
 	return d
+
+
+## Trifft das Teil, das in Einschlagrichtung am weitesten außen sitzt.
+## Panzerteile fangen einen Teil des Schadens ab; Teile ohne Haltbarkeit fallen ab.
+func _part_hit(d: float, src) -> float:
+	if is_minion or dead:
+		return d
+	var at = last_hit_pos
+	if at == null:
+		if src == null or not is_instance_valid(src):
+			return d
+		at = src.global_position
+	var ld: Vector2 = ((at as Vector2) - global_position).rotated(-rotation)
+	if ld.length() < 1.0:
+		return d
+	ld = ld.normalized()
+	var best := -1
+	var best_score := 4.0
+	for i in range(1, design.parts.size()):
+		if not design.is_active(i):
+			continue
+		var p: Dictionary = design.parts[i]
+		var pos := CellDesign.hex_to_px(int(p["q"]), int(p["r"]))
+		var along: float = pos.dot(ld)
+		var perp: float = absf(pos.cross(ld))
+		if perp > CellDesign.HEX * 1.3:
+			continue
+		var score: float = along - perp * 0.4
+		if score > best_score:
+			best_score = score
+			best = i
+	if best < 0:
+		return d
+	var inst: Dictionary = design.parts[best]["inst"]
+	var def: Dictionary = PartDB.PARTS[inst["id"]]
+	var out := d
+	if def["cat"] == "defense":
+		out = d * 0.7
+	var ph: float = float(part_hp.get(best, PartDB.part_max_hp(inst) * (1.6 if is_boss else (2.0 if is_player else 1.0))))
+	ph -= d * (0.35 if is_player else 0.9)
+	part_hp[best] = ph
+	if ph <= 0.0:
+		_break_part(best)
+	return out
+
+
+func _break_part(idx: int) -> void:
+	var p: Dictionary = design.parts[idx]
+	var inst: Dictionary = p["inst"]
+	var def: Dictionary = PartDB.PARTS[inst["id"]]
+	p["broken"] = true
+	part_hp.clear()
+	var wpos: Vector2 = to_global(CellDesign.hex_to_px(int(p["q"]), int(p["r"])))
+	arena.fx.burst(wpos, def["col"], 14.0)
+	if is_player:
+		arena.fx.text(wpos + Vector2(0, -16), "%s abgerissen!" % def["name"], Color(1.8, 0.6, 0.4), 16)
+		print("[Spieler] Teil abgerissen: ", def["name"])
+	elif not bool(p.get("copy", false)) and not is_host:
+		var ch: float = 0.6 if (is_boss or is_elite) else 0.22
+		if randf() < ch and PartDB.part_fits_arch(inst["id"], Run.arch) and int(def["unlock"]) >= -3:
+			var drop := PartDB.make_inst(inst["id"], int(inst["rarity"]))
+			drop["mods"] = (inst["mods"] as Array).duplicate(true)
+			arena._spawn_part_pickup(drop, wpos)
+			arena.fx.text(wpos + Vector2(0, -16), "%s fällt ab!" % def["name"], Color(1.6, 1.4, 0.6), 14)
+	refresh_stats()
 
 
 func resist_cap() -> float:
@@ -521,6 +595,10 @@ func heal(amount: float) -> void:
 
 
 func _statuses(delta: float) -> void:
+	if is_player and not part_hp.is_empty() and iframe_t <= 0.0:
+		# Angeschlagene Teile wachsen langsam nach
+		for k in part_hp.keys():
+			part_hp[k] = float(part_hp[k]) + 4.0 * delta
 	dash_cd = maxf(0.0, dash_cd - delta)
 	lunge_t = maxf(0.0, lunge_t - delta)
 	stagger_t = maxf(0.0, stagger_t - delta)
