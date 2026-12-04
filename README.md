@@ -205,6 +205,6 @@ Spore-Kreativität trifft Dead-Cells-Tempo. Jeder Lauf beginnt mit einer simplen
 godot --path . res://tests/autoplay.tscn -- <ausgabeordner>
 ```
 
-Mit `-- <ausgabeordner> e6` läuft nur der kurze Abschnitt zu Phage, Stammbaum, Nachfahren, Sporenkapsel und Zellcodes, mit `e7` nur Endosymbiose, Kolonie, Vielzelligkeit, Mutationsfehler und Kaperer-Phagen, mit `e8` nur die fünf Medikamenten-Bosse (zuerst als Galerie) und der Tab-Schutz, mit `gal` nur die Galerie.
+Mit `-- <ausgabeordner> e6` läuft nur der kurze Abschnitt zu Phage, Stammbaum, Nachfahren, Sporenkapsel und Zellcodes, mit `e7` nur Endosymbiose, Kolonie, Vielzelligkeit, Mutationsfehler und Kaperer-Phagen, mit `e8` nur die fünf Medikamenten-Bosse (zuerst als Galerie) und der Tab-Schutz, mit `gal` nur die Galerie. Mit `look` entsteht ein Vorschaubild, das Zellen in der Editor-Ansicht und im vorgeschlagenen organischen Level-Look vergleicht (`tests/cell_look_preview.gd`, noch nicht im Spiel).
 
 Der Testordner ist vom Windows-Export ausgeschlossen.

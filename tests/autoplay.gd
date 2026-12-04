@@ -54,6 +54,16 @@ func _log_state(tag: String) -> void:
 
 func _run() -> void:
 	Meta.discover_arch("phage")
+	if only == "look":
+		var gl := CanvasLayer.new()
+		gl.layer = 60
+		gl.add_child(load("res://tests/cell_look_preview.gd").new())
+		get_tree().root.add_child(gl)
+		await wait(1.2)
+		await shot("zell_look_vorschau")
+		print("AUTOTEST FERTIG")
+		get_tree().quit()
+		return
 	if only == "e8" or only == "gal":
 		await _etappe8()
 		print("AUTOTEST FERTIG")
