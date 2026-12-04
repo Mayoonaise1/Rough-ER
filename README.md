@@ -3,13 +3,13 @@
 **Ein schnelles, forderndes Zell-Roguelike der Evolution.**
 Inspiriert von *Pathogenic*, *Spore* und *Thrive*, aufgebaut wie *Dead Cells* und *Ember Knights*: Du steuerst eine Zelle, baust sie im Editor aus und suchst dir deinen Weg durch die Welt. Mit genug Teilen und Fusionen entstehen Builds, die das Spiel „brechen“ können.
 
-Engine: **Godot 4.3+** (GDScript), Ziel: **Windows-Anwendung (.exe)**.
+Engine: **Godot 4.7** (GDScript), Ziel: **Windows-Anwendung (.exe)**.
 
 ---
 
 ## Schnellstart
 
-1. **Godot 4.3 oder neuer** herunterladen (Standard-Version, nicht .NET): <https://godotengine.org/download>
+1. **Godot 4.7** herunterladen (Standard-Version, nicht .NET; getestet mit 4.7.1): <https://godotengine.org/download>
 2. Den kompletten Repo-Ordner herunterladen (grüner Button **Code → Download ZIP**) und entpacken.
 3. Godot starten → im **Projektmanager** auf **Importieren** → die Datei `project.godot` aus dem entpackten Ordner wählen → **Importieren & Bearbeiten**.
 4. **F5** drücken (oder oben rechts auf ▶): Das Spiel startet.
@@ -18,11 +18,11 @@ Engine: **Godot 4.3+** (GDScript), Ziel: **Windows-Anwendung (.exe)**.
 
 ### Als Windows-.exe exportieren
 
-1. In Godot: **Editor → Exportvorlagen verwalten → Herunterladen und installieren** (einmalig).
+1. In Godot: **Editor → Exportvorlagen verwalten → Herunterladen und installieren** (einmalig, die Vorlagen müssen zur Godot-Version passen, also 4.7.x).
 2. **Projekt → Exportieren…** → Preset **„Windows Desktop“** ist bereits angelegt.
 3. **Projekt exportieren** → Ergebnis landet in `build/Rough-ER.exe` (eine einzelne Datei, PCK eingebettet).
 
-> Hinweis: Der Code wurde mit einem GDScript-Parser auf Syntaxfehler geprüft, aber noch nicht in Godot selbst gestartet. Falls beim ersten Öffnen eine Fehlermeldung erscheint, kopiere sie mir einfach, dann behebe ich sie.
+> Hinweis: Ab Godot 4.4 gehört zu jedem Skript eine `.uid`-Datei (z. B. `scripts/main.gd.uid`). Sie sind im Repo enthalten und sollten beim Verschieben oder Umbenennen von Skripten mitgenommen werden. Ältere Godot-Versionen (4.3) werden nicht mehr unterstützt.
 
 ## Steuerung
 
