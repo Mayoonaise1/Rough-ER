@@ -26,6 +26,11 @@ var inherited := ""
 var lineage_id := 0
 var capsule_dna := 0  # beim Tod in der Sporenkapsel abgelegt
 var capsule_found := 0  # in diesem Lauf geborgen
+# Endosymbiose, Kolonie, Vielzelligkeit
+var symbionts: Array = []
+var colony := 0
+var multicell := false
+const MAX_SYMBIONTS := 3
 var dmg_log := {"contact": 0.0, "proj": 0.0, "poison": 0.0, "area": 0.0}
 var pressure := {}
 var kills := 0
@@ -104,6 +109,9 @@ func new_run(arch_id: String, p_bsl: int = 1, ancestor = null) -> void:
 	lineage_id = 0
 	capsule_dna = 0
 	capsule_found = 0
+	symbionts = []
+	colony = 0
+	multicell = false
 	if ancestor is Dictionary:
 		ancestor_id = int(ancestor.get("id", 0))
 		var gen := int(ancestor.get("gen", 1)) + 1
@@ -123,6 +131,45 @@ func new_run(arch_id: String, p_bsl: int = 1, ancestor = null) -> void:
 	hp = -1.0
 	active = true
 	current = {"type": "combat", "biome": "ursuppe", "segment": 0, "room_index": 0}
+
+
+## Endosymbionten je Gegnerrolle: dauerhafte Organellen für den Rest des Laufs.
+const SYMBIONTS := {
+	"rammer": {"name": "Ramm-Symbiont", "stats": {"armor": 2.0, "thorns": 6.0}},
+	"sniper": {"name": "Augen-Symbiont", "stats": {"crit": 6.0}},
+	"schwarm": {"name": "Schwarm-Symbiont", "stats": {"speed_pct": 8.0}},
+	"teiler": {"name": "Teilungs-Symbiont", "stats": {"minion_kill": 8.0}},
+	"panzer": {"name": "Panzer-Symbiont", "stats": {"hp": 25.0}},
+	"heiler": {"name": "Chloroplast-Symbiont", "stats": {"regen": 1.5}},
+	"faenger": {"name": "Fang-Symbiont", "stats": {"pickup": 60.0, "lifesteal": 3.0}},
+	"minenleger": {"name": "Spreng-Symbiont", "stats": {"explode_kill": 10.0}},
+	"kaperer": {"name": "Prophagen-Symbiont", "stats": {"dmg_pct": 10.0}},
+	"": {"name": "Mitochondrien-Symbiont", "stats": {"rate_pct": 8.0, "energy_regen": 3.0}},
+}
+
+
+func symbiont_def(role_id: String) -> Dictionary:
+	return SYMBIONTS.get(role_id, SYMBIONTS[""])
+
+
+func add_symbiont(role_id: String) -> String:
+	if symbionts.size() >= MAX_SYMBIONTS:
+		return ""
+	var sd := symbiont_def(role_id)
+	symbionts.append(role_id if SYMBIONTS.has(role_id) else "")
+	for k in sd["stats"]:
+		bonus_stats[k] = float(bonus_stats.get(k, 0.0)) + float(sd["stats"][k])
+	design.bonus = bonus_stats
+	design.mark_dirty()
+	return str(sd["name"])
+
+
+func symbiont_text(role_id: String) -> String:
+	var sd := symbiont_def(role_id)
+	var parts: Array = []
+	for k in sd["stats"]:
+		parts.append("+%s %s" % [PartDB._fmt(float(sd["stats"][k])), PartDB.STAT_NAMES.get(k, k)])
+	return "%s (%s)" % [sd["name"], ", ".join(PackedStringArray(parts))]
 
 
 ## Biomasse, die bis zur nächsten Mitose-Stufe nötig ist.
@@ -167,6 +214,13 @@ func mitosis_choices() -> Array:
 			pool.append({"id": "stat", "stat": "engulf_pct", "v": 6.0, "w": 1.2, "title": "Große Nahrungsvakuole", "desc": "+6 % Phagozytose-Schwelle", "col": Color(1.0, 0.7, 0.5)})
 		"virus":
 			pool.append({"id": "stat", "stat": "host_cap", "v": 1.0, "w": 1.2, "title": "Replikase", "desc": "+1 gleichzeitiger Wirt", "col": Color(0.85, 0.6, 1.0)})
+		"phage":
+			pool.append({"id": "stat", "stat": "lysis_pct", "v": 25.0, "w": 1.2, "title": "Holin-Gen", "desc": "+25 % Lyseschaden", "col": Color(0.75, 0.85, 1.0)})
+	# Kolonie und Vielzelligkeit
+	if mito_level >= 3 and colony < 2:
+		pool.append({"id": "colony", "w": 1.3, "title": "Koloniebildung", "desc": "Eine Tochterzelle bleibt bei dir: Kopie deiner Zelle mit 30 % Leben, kämpft mit und erscheint in jeder Probe neu (%d/2)" % (colony + 1), "col": Color(0.55, 1.0, 0.75)})
+	if mito_level >= 6 and colony >= 2 and not multicell:
+		pool.append({"id": "multicell", "w": 3.0, "title": "Vielzelligkeit", "desc": "Die Kolonie wird ein Organismus: Tochterzellen mit 60 % Leben, dritte Tochterzelle, du erhältst +15 % Schaden und +30 Leben", "col": Color(1.0, 0.9, 0.5)})
 	var out: Array = []
 	var attr_cards: Array = pool.filter(func(c): return c["id"] == "attr")
 	out.append(attr_cards[rng.randi() % attr_cards.size()])
@@ -207,6 +261,17 @@ func apply_mitosis(c: Dictionary) -> String:
 		"rest":
 			design.repair_all()
 			return "Zellruhe"
+		"colony":
+			colony += 1
+			return "Koloniebildung! Tochterzellen: %d" % colony
+		"multicell":
+			multicell = true
+			colony = 3
+			bonus_stats["dmg_pct"] = float(bonus_stats.get("dmg_pct", 0.0)) + 15.0
+			bonus_stats["hp"] = float(bonus_stats.get("hp", 0.0)) + 30.0
+			design.bonus = bonus_stats
+			design.mark_dirty()
+			return "Vielzelligkeit! Ein neuer Organismus entsteht."
 		"stat":
 			bonus_stats[c["stat"]] = float(bonus_stats.get(c["stat"], 0.0)) + float(c["v"])
 			design.bonus = bonus_stats

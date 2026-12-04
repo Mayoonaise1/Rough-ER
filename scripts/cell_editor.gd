@@ -248,7 +248,12 @@ func _do_fusion() -> void:
 	Run.inventory.append(res)
 	fusion_sel.clear()
 	selected = -1
-	_flash("Fusion gelungen: " + PartDB.inst_title(res))
+	var note := str(res.get("_note", ""))
+	res.erase("_note")
+	_flash("Fusion gelungen: " + PartDB.inst_title(res) + ("  ·  " + note if note != "" else ""))
+	if note != "":
+		print("[Fusion] ", note)
+		Meta.add_note("fusion_error")
 	_refresh()
 
 

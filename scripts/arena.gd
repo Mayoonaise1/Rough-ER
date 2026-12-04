@@ -25,6 +25,7 @@ var fg: ParallaxField
 var fx: FxLayer
 var ents: Node2D
 var interactables: Array = []
+var symbiosis_used := false
 var waves_left := 0
 var pending_splits := 0
 var splats: Array = []
@@ -89,6 +90,7 @@ func setup(p_main, p_info: Dictionary) -> void:
 	_gen_agar()
 	_gen_obstacles(typ)
 	_spawn_player(typ)
+	call_deferred("spawn_colony")
 	match typ:
 		"hub":
 			_setup_hub()
@@ -171,6 +173,30 @@ func _spawn_player(typ: String) -> void:
 	player.rotation = -PI / 2.0
 	cells.append(player)
 	camera.position = player.position
+
+
+## Kolonie: Tochterzellen des Spielers erscheinen in jeder Probe neu.
+func spawn_colony() -> void:
+	if player == null or not is_instance_valid(player) or player.dead:
+		return
+	var have := 0
+	for c in cells:
+		if c.is_colony:
+			have += 1
+	for i in range(have, Run.colony):
+		var c2 := Cell.new()
+		ents.add_child(c2)
+		var d := Run.design.copy()
+		d.attrs = Run.attr
+		d.bonus = Run.bonus_stats
+		d.color = d.color.lerp(Color(0.6, 1.0, 0.8), 0.25)
+		var hpk := 0.6 if Run.multicell else 0.3
+		c2.setup(d, 0, self, {"minion": true, "colony": true, "hp_mult": hpk, "dmg_mult": 0.8 if Run.multicell else 0.55,
+			"scale": 0.62, "speed_mult": 1.05, "spawn_delay": 0.3, "name": "Tochterzelle"})
+		c2.minion_owner = player
+		c2.position = player.position + Vector2.from_angle(PI * 0.5 + (i - 1) * 1.2) * (player.radius + 50.0)
+		cells.append(c2)
+		fx.ring(c2.position, 40.0, Color(0.6, 1.8, 1.1), 0.5)
 
 
 func _random_spawn_pos(min_dist: float) -> Vector2:
@@ -503,6 +529,47 @@ func _check_interact() -> void:
 	prompt_detail = best.prompt_detail() if best != null else ""
 	if best != null and Input.is_action_just_pressed("interact"):
 		_interact(best)
+		return
+	if best == null:
+		var sc = symbiosis_candidate()
+		if sc != null:
+			prompt = "[E] Endosymbiose: %s aufnehmen" % sc.display_name
+			prompt_detail = "Wird zur dauerhaften Organelle: " + Run.symbiont_text(sc.role) + "  ·  %d/%d" % [Run.symbionts.size(), Run.MAX_SYMBIONTS]
+			if Input.is_action_just_pressed("interact"):
+				absorb_symbiont(sc)
+
+
+## Geschwächter Gegner in Reichweite, der als Endosymbiont aufgenommen werden kann.
+func symbiosis_candidate():
+	if symbiosis_used or Run.symbionts.size() >= Run.MAX_SYMBIONTS:
+		return null
+	var best = null
+	var bd := INF
+	for c in cells:
+		if c.team != 1 or c.is_boss or c.dead or c.spawn_t > 0.0 or c.engulfed_by != null:
+			continue
+		if c.hp > c.max_hp * 0.2:
+			continue
+		var d: float = c.global_position.distance_to(player.global_position)
+		if d < c.radius + player.radius + 40.0 and d < bd:
+			best = c
+			bd = d
+	return best
+
+
+func absorb_symbiont(c) -> void:
+	symbiosis_used = true
+	var nm := Run.add_symbiont(c.role)
+	if nm == "":
+		return
+	Sfx.play("engulf")
+	fx.ring(c.global_position, c.radius * 2.5, Color(0.6, 2.0, 1.0), 0.6)
+	main.hud.toast("Endosymbiose: %s – nur einmal pro Probe" % nm, Color(0.6, 1.0, 0.75))
+	print("[Endosymbiose] ", Run.symbiont_text(c.role))
+	c.die(player)
+	player.refresh_stats()
+	player.heal(player.max_hp * 0.1)
+	Meta.add_note("symbiosis")
 
 
 func _interact(it: Interactable) -> void:
@@ -690,7 +757,7 @@ func spawn_projectile(src: Cell, pos: Vector2, dir: Vector2, w: Dictionary) -> v
 func _count_allies(owner_cell, hosts: bool) -> int:
 	var cnt := 0
 	for c in cells:
-		if c.is_minion and c.minion_owner == owner_cell and c.is_host == hosts:
+		if c.is_minion and c.minion_owner == owner_cell and c.is_host == hosts and not c.is_colony:
 			cnt += 1
 	return cnt
 

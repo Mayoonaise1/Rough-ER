@@ -61,8 +61,22 @@ func _draw_vignette() -> void:
 func _draw_arch_info(p, y: float) -> void:
 	var nb := 0
 	for prt in Run.design.parts:
-		if bool(prt.get("broken", false)):
+		if bool(prt.get("broken", false)) and not bool(prt.get("hijack", false)):
 			nb += 1
+	if not Run.symbionts.is_empty() or Run.colony > 0:
+		var names: Array = []
+		for sid in Run.symbionts:
+			names.append(str(Run.symbiont_def(sid)["name"]))
+		var txt := ""
+		if not names.is_empty():
+			txt = "Endosymbionten: " + ", ".join(PackedStringArray(names))
+		if Run.colony > 0:
+			txt += ("  ·  " if txt != "" else "") + ("Vielzeller" if Run.multicell else "Kolonie") + " (%d Tochterzellen)" % Run.colony
+		_text(Vector2(24, y), txt, 14, Color(0.6, 1.0, 0.75))
+		y += 18.0
+	if not p.hijack.is_empty():
+		_text(Vector2(24, y), "Gekaperte Teile: %d – sie erholen sich gleich" % p.hijack.size(), 14, Color(0.9, 0.55, 1.0))
+		y += 18.0
 	if Run.weakness != "":
 		_text(Vector2(24, y), "Erbschwäche: " + str(Run.WEAKNESSES[Run.weakness]["name"]), 14, Color(1.0, 0.55, 0.5))
 		y += 18.0

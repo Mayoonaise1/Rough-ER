@@ -571,6 +571,17 @@ func fuse(a: Dictionary, b: Dictionary, rng: RandomNumberGenerator) -> Dictionar
 	inherited.shuffle()
 	while (inst["mods"] as Array).size() < RARITY_MODS[r] + 1 and inherited.size() > 0:
 		inst["mods"].append(inherited.pop_back())
+	# Mutationsfehler: Bei jeder Fusion kann die Replikation patzen – meist schädlich, selten ein Glückstreffer.
+	if rng.randf() < 0.15:
+		if rng.randf() < 0.65:
+			var m: Array = MOD_POOL[rng.randi() % MOD_POOL.size()]
+			var v := -snappedf(rng.randf_range(float(m[1]), float(m[2])), 0.5)
+			inst["mods"].append([m[0], v])
+			inst["_note"] = "Mutationsfehler! %s %s" % [_fmt(v), STAT_NAMES.get(m[0], m[0])]
+		else:
+			var m2: Array = RARE_MODS[rng.randi() % RARE_MODS.size()]
+			inst["mods"].append([m2[0], float(m2[2])])
+			inst["_note"] = "Glücklicher Kopierfehler! +%s %s" % [_fmt(float(m2[2])), STAT_NAMES.get(m2[0], m2[0])]
 	return inst
 
 
@@ -606,7 +617,8 @@ func inst_rich(inst: Dictionary) -> String:
 			v *= m
 		s += "%s%s %s\n" % ["+" if v > 0.0 else "", _fmt(v), STAT_NAMES.get(k, k)]
 	for mod in inst["mods"]:
-		s += "[color=#ffdd66]Mutation: +%s %s[/color]\n" % [_fmt(float(mod[1])), STAT_NAMES.get(mod[0], mod[0])]
+		var mv := float(mod[1])
+		s += "[color=#%s]%s: %s%s %s[/color]\n" % ["ffdd66" if mv >= 0.0 else "ff7766", "Mutation" if mv >= 0.0 else "Fehlmutation", "+" if mv >= 0.0 else "", _fmt(mv), STAT_NAMES.get(mod[0], mod[0])]
 	return s.strip_edges()
 
 
@@ -757,6 +769,9 @@ const ROLES := {
 	"faenger": {"name": "Fänger", "look": "blob", "speed": 0.9, "hp": 1.0,
 		"parts": [["stinger", 1, 0, 0], ["cilia", -1, 0, 3], ["wall", 0, 1, -1], ["wall", 1, -1, -1]],
 		"grow": ["cilia", "wall"], "upgrade": {}},
+	"kaperer": {"name": "Kaperer-Phage", "look": "capsid", "speed": 1.2, "hp": 0.55, "scale": 0.75,
+		"parts": [["phage_tail", 1, 0, 0], ["tail_fiber", -1, 0, 3], ["tail_fiber", 0, 1, -1]],
+		"grow": ["capsomer"], "upgrade": {}},
 	"minenleger": {"name": "Minenleger", "look": "round", "speed": 1.05, "hp": 0.9,
 		"parts": [["flagellum", -1, 0, 3], ["vacuole", 0, -1, -1], ["vacuole", -1, 1, -1], ["spike", 1, 0, 0]],
 		"grow": ["cilia", "slime"], "upgrade": {}},
@@ -767,9 +782,9 @@ const BIOME_ROLES := {
 	"ursuppe": {"rammer": 3, "schwarm": 3, "teiler": 2, "sniper": 1},
 	"schlot": {"rammer": 3, "panzer": 3, "minenleger": 3, "schwarm": 1},
 	"eis": {"sniper": 3, "faenger": 3, "panzer": 2, "schwarm": 1},
-	"saeure": {"teiler": 3, "minenleger": 2, "heiler": 2, "schwarm": 2, "sniper": 1},
-	"blut": {"heiler": 3, "faenger": 2, "teiler": 2, "rammer": 2, "schwarm": 2},
-	"kern": {"rammer": 2, "sniper": 2, "schwarm": 2, "teiler": 2, "panzer": 2, "heiler": 2, "faenger": 2, "minenleger": 2},
+	"saeure": {"teiler": 3, "minenleger": 2, "heiler": 2, "schwarm": 2, "sniper": 1, "kaperer": 2},
+	"blut": {"heiler": 3, "faenger": 2, "teiler": 2, "rammer": 2, "schwarm": 2, "kaperer": 2},
+	"kern": {"rammer": 2, "sniper": 2, "schwarm": 2, "teiler": 2, "panzer": 2, "heiler": 2, "faenger": 2, "minenleger": 2, "kaperer": 2},
 }
 
 ## Biom-Varianten: Namenspräfix, Zusatzwerte und Teiletausch.

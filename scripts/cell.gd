@@ -89,6 +89,9 @@ var last_hit_pos = null
 # Phage: injiziertes Erbgut
 var inject_t := 0.0
 var inject_src = null
+var is_colony := false
+var hijack := {}  # Teil-Index -> verbleibende Sekunden (von Kaperer-Phagen übernommen)
+var hijack_cd := 0.0
 
 
 func setup(d: CellDesign, p_team: int, p_arena, opts: Dictionary = {}) -> void:
@@ -102,6 +105,7 @@ func setup(d: CellDesign, p_team: int, p_arena, opts: Dictionary = {}) -> void:
 	is_minion = opts.get("minion", false)
 	is_ghost = opts.get("ghost", false)
 	is_host = opts.get("host", false)
+	is_colony = opts.get("colony", false)
 	display_name = opts.get("name", d.cell_name)
 	dmg_mult = opts.get("dmg_mult", 1.0)
 	speed_mult = opts.get("speed_mult", 1.0)
@@ -379,7 +383,10 @@ func _spike(w: Dictionary, idx: int) -> void:
 			hit_memory[key] = t + 0.4
 			var dmg: float = float(w["dmg"]) * (0.6 + spd / 220.0)
 			var wd: Vector2 = (w["dir"] as Vector2).rotated(rotation)
+			var open_hit: bool = h.iframe_t <= 0.0
 			deal(h, dmg, {"contact": true, "poison": float(w.get("poison", 0.0)), "knock": wd * (150.0 + spd * 0.5), "at": tip})
+			if bool(w.get("inject", false)) and team == 1 and h.is_player and not h.dead and open_hit:
+				h.hijack_part(self)
 			if bool(w.get("inject", false)) and team == 0 and not h.dead and h.inject_t <= 0.0:
 				h.inject_t = 1.4
 				h.inject_src = self
@@ -610,6 +617,8 @@ func _break_part(idx: int) -> void:
 	var inst: Dictionary = p["inst"]
 	var def: Dictionary = PartDB.PARTS[inst["id"]]
 	p["broken"] = true
+	p.erase("hijack")
+	hijack.erase(idx)
 	part_hp.clear()
 	Sfx.play("break", 0.0 if is_player else -5.0)
 	arena.hitstop(0.06 if is_player else 0.03)
@@ -666,6 +675,9 @@ func _statuses(delta: float) -> void:
 		# Angeschlagene Teile wachsen langsam nach
 		for k in part_hp.keys():
 			part_hp[k] = float(part_hp[k]) + 4.0 * delta
+	hijack_cd = maxf(0.0, hijack_cd - delta)
+	if not hijack.is_empty():
+		_hijack_tick(delta)
 	if inject_t > 0.0:
 		inject_t -= delta
 		if inject_t <= 0.0:
@@ -698,6 +710,52 @@ func _statuses(delta: float) -> void:
 			die(last_hit_by)
 	else:
 		poison_dps = 0.0
+
+
+## Kaperer-Phage: übernimmt ein Teil des Spielers für einige Sekunden (es fällt aus).
+func hijack_part(src) -> void:
+	if hijack.size() >= 2 or hijack_cd > 0.0:
+		return
+	hijack_cd = 3.0
+	var cand: Array = []
+	for i in range(1, design.parts.size()):
+		if design.is_active(i) and not bool(design.parts[i].get("copy", false)):
+			cand.append(i)
+	if cand.is_empty():
+		return
+	var idx: int = cand[randi() % cand.size()]
+	var p: Dictionary = design.parts[idx]
+	p["broken"] = true
+	p["hijack"] = true
+	hijack[idx] = 5.0
+	var def: Dictionary = PartDB.PARTS[p["inst"]["id"]]
+	var wpos: Vector2 = to_global(CellDesign.hex_to_px(int(p["q"]), int(p["r"])))
+	arena.fx.text(wpos + Vector2(0, -16), "%s gekapert!" % def["name"], Color(1.4, 0.6, 2.0), 16)
+	arena.fx.ring(wpos, 30.0, Color(1.4, 0.6, 2.0), 0.4)
+	Sfx.play("break", -2.0)
+	print("[Kaperer] Teil übernommen: ", def["name"])
+	Meta.add_note("kaperer")
+	refresh_stats()
+	if src != null and is_instance_valid(src) and not arena.cleared and randf() < 0.4:
+		arena.call_deferred("spawn_role_enemy", "kaperer", wpos + Vector2.from_angle(randf() * TAU) * 60.0, {"hp_scale": 0.5, "spawn_delay": 0.3})
+
+
+func _hijack_tick(delta: float) -> void:
+	var done: Array = []
+	for idx in hijack:
+		hijack[idx] = float(hijack[idx]) - delta
+		if float(hijack[idx]) <= 0.0:
+			done.append(idx)
+	for idx in done:
+		hijack.erase(idx)
+		if idx < design.parts.size():
+			var p: Dictionary = design.parts[idx]
+			if bool(p.get("hijack", false)):
+				p.erase("hijack")
+				p.erase("broken")
+				arena.fx.text(to_global(CellDesign.hex_to_px(int(p["q"]), int(p["r"]))), "zurückerobert", Color(0.6, 1.6, 1.0), 14)
+	if not done.is_empty():
+		refresh_stats()
 
 
 ## Phage: Die Wirtszelle platzt und setzt Phagen-Klone frei.
@@ -1033,7 +1091,7 @@ func _ai(delta: float) -> Array:
 				if dist < float(w["radius"]) * scale.x + radius + target.radius:
 					secondary = true
 	var charge := _has_type("spike") and dist < 300.0 + radius and dist > 50.0 and randf() < delta * 3.0
-	if role == "rammer" or role == "schwarm":
+	if role == "rammer" or role == "schwarm" or role == "kaperer":
 		charge = _has_type("spike") and dist < 420.0 + radius and dist > 40.0 and randf() < delta * 4.0
 	elif role in ["sniper", "heiler", "minenleger", "faenger"]:
 		charge = false
@@ -1053,6 +1111,11 @@ func _draw() -> void:
 		draw_arc(Vector2.ZERO, radius * ls * (2.0 - k), 0.0, TAU, 32, PartDraw.with_a(PartDraw.glow(design.color, 1.6), 0.3 + k * 0.6), 2.0, true)
 		draw_circle(Vector2.ZERO, radius * ls * k * 0.5, PartDraw.with_a(design.color, 0.4))
 		return
+	if team == 1 and not is_boss and hp <= max_hp * 0.2 and arena != null and not arena.symbiosis_used and Run.symbionts.size() < Run.MAX_SYMBIONTS and arena.player != null:
+		var sr: float = radius * ls * 1.35
+		for i in 8:
+			var a0: float = t * 1.5 + i * TAU / 8.0
+			draw_arc(Vector2.ZERO, sr, a0, a0 + TAU / 16.0, 6, Color(0.5, 1.8, 0.9, 0.85), 2.5, true)
 	if inject_t > 0.0:
 		var ik: float = 1.0 - inject_t / 1.4
 		draw_arc(Vector2.ZERO, radius * ls * (1.25 - ik * 0.2), 0.0, TAU, 36, Color(0.9, 1.1, 2.2, 0.35 + ik * 0.55), 2.0 + ik * 3.0, true)

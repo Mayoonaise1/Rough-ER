@@ -858,6 +858,13 @@ func _pick_mitosis(i: int) -> void:
 			p.heal(p.max_hp * 0.4)
 		if c["id"] == "attr" and c["attr"] == "mem":
 			p.heal(8.0)
+		if c["id"] in ["colony", "multicell"]:
+			Meta.add_note(c["id"])
+			if c["id"] == "multicell":
+				for cc in arena.cells.duplicate():
+					if cc.is_colony:
+						cc.die(null)
+			arena.call_deferred("spawn_colony")
 		arena.fx.ring(p.global_position, p.radius * 3.0, PartDraw.glow(c["col"], 2.0), 0.6)
 	hud.toast(msg, c["col"])
 	mitosis_box.queue_free()

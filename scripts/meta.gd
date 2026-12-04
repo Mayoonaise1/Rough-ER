@@ -220,6 +220,11 @@ const NOTES := {
 	"bsl_2": "Freigabe für BSL-2 erteilt. Strengere Auflagen, mehr DNA.",
 	"bsl_3": "Freigabe für BSL-3. Die Kulturen sind aggressiver.",
 	"bsl_4": "BSL-4. Nur mit Vollschutz. Jeder Fehler ist tödlich.",
+	"symbiosis": "Endosymbiose beobachtet: Eine geschwächte Zelle wurde aufgenommen und lebt als Organelle weiter. So entstanden einst die Mitochondrien.",
+	"colony": "Die Tochterzellen trennen sich nicht mehr. Eine Kolonie entsteht.",
+	"multicell": "Vielzelligkeit! Die Kolonie arbeitet als ein Organismus.",
+	"kaperer": "Kaperer-Phagen injizieren ihr Erbgut in fremde Organellen und legen sie lahm. Sie zuerst bekämpfen.",
+	"fusion_error": "Fusionsfehler: Die Replikation ist nicht fehlerfrei. Manchmal schadet die Mutation, selten hilft sie.",
 }
 
 

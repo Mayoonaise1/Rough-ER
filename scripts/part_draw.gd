@@ -295,10 +295,13 @@ static func draw_cell(ci: CanvasItem, d: CellDesign, t: float, opts: Dictionary 
 	for i in d.parts.size():
 		var p: Dictionary = d.parts[i]
 		var def: Dictionary = PartDB.PARTS[p["inst"]["id"]]
-		if not is_appendage(def["cat"], def["shape"]) or bool(p.get("broken", false)):
+		var hj := bool(p.get("hijack", false))
+		if not is_appendage(def["cat"], def["shape"]) or (bool(p.get("broken", false)) and not hj):
 			continue
 		var an: float = float(anims[widx[i]]) if widx.has(i) and widx[i] < anims.size() else 0.0
 		var ac: Color = def["col"] if d.is_active(i) else (def["col"] as Color).darkened(0.55)
+		if hj:
+			ac = (def["col"] as Color).lerp(Color(0.8, 0.3, 1.0), 0.75).darkened(0.2 + sin(t * 8.0) * 0.15)
 		draw_part(ci, def["shape"], CellDesign.hex_to_px(int(p["q"]), int(p["r"])), CellDesign.dir_vec(int(p["rot"])),
 			ac, t, s, an)
 	# 2) Membran (durchscheinend, 2,5D-Verlauf)
@@ -339,6 +342,11 @@ static func draw_cell(ci: CanvasItem, d: CellDesign, t: float, opts: Dictionary 
 		var pc: Color = def["col"]
 		if def["cat"] == "core":
 			pc = col.lerp(pc, 0.5)
+		if bool(p.get("hijack", false)):
+			# von einer Kaperer-Phage übernommen: violett eingefärbt, pulsierend
+			draw_part(ci, def["shape"], CellDesign.hex_to_px(int(p["q"]), int(p["r"])), CellDesign.dir_vec(int(p["rot"])),
+				pc.lerp(Color(0.8, 0.3, 1.0), 0.75).darkened(0.2 + sin(t * 8.0) * 0.15), t, s, 0.0)
+			continue
 		if bool(p.get("broken", false)):
 			ci.draw_circle(CellDesign.hex_to_px(int(p["q"]), int(p["r"])), s * 0.35, Color(0.15, 0.08, 0.08, 0.6))
 			continue

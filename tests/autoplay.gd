@@ -54,6 +54,16 @@ func _log_state(tag: String) -> void:
 
 func _run() -> void:
 	Meta.discover_arch("phage")
+	if only == "boss":
+		await _bosse()
+		print("AUTOTEST FERTIG")
+		get_tree().quit()
+		return
+	if only == "e7":
+		await _etappe7()
+		print("AUTOTEST FERTIG")
+		get_tree().quit()
+		return
 	if only == "e6":
 		await _etappe6()
 		print("AUTOTEST FERTIG")
@@ -214,6 +224,14 @@ func _run() -> void:
 	await shot("laborjournal")
 	main.show_main_menu()
 	await wait(0.3)
+	await _bosse()
+	await _etappe6()
+	await _etappe7()
+	print("AUTOTEST FERTIG")
+	get_tree().quit()
+
+
+func _bosse() -> void:
 	# Gegnerrollen und handgemachte Bosse
 	Run.autopilot = true
 	main.start_run("bakterie")
@@ -233,21 +251,128 @@ func _run() -> void:
 			a.spawn_role_enemy(roles[i], Vector2.from_angle(i * 2.0) * 260.0)
 		await wait(2.5)
 		await shot("boss_" + biome + "_1")
-		if a.boss != null and is_instance_valid(a.boss):
-			a.boss.hp = a.boss.max_hp * 0.5
+		if not is_instance_valid(a):
+			print("WARNUNG: Arena gewechselt · aktiv=%s · neu=%s · Spieler tot=%s" % [Run.active, main.arena.info if main.arena != null and is_instance_valid(main.arena) else "keine", Run.hp])
+			break
+		var bc = a.boss
+		if bc != null and is_instance_valid(bc):
+			bc.hp = bc.max_hp * 0.5
 			await wait(2.5)
-			a.boss.hp = a.boss.max_hp * 0.25
+			if is_instance_valid(bc) and not bc.dead:
+				bc.hp = bc.max_hp * 0.25
 			await wait(3.0)
-			print("Boss %s Phase %d · Gegner %d" % [a.boss.display_name, a.boss.boss_phase, a.cells.size()])
+			if is_instance_valid(bc) and is_instance_valid(a):
+				print("Boss %s Phase %d · Gegner %d" % [bc.display_name, bc.boss_phase, a.cells.size()])
+			else:
+				print("Boss vorzeitig besiegt")
+		if not is_instance_valid(a):
+			print("WARNUNG: Arena gewechselt")
+			break
 		await shot("boss_" + biome + "_3")
 		_log_state("boss " + biome)
 	Run.autopilot = false
 	Run.end_run(false)
 	main.show_main_menu()
 	await wait(0.3)
-	await _etappe6()
-	print("AUTOTEST FERTIG")
-	get_tree().quit()
+
+
+func _count_colony() -> int:
+	var n := 0
+	for c in main.arena.cells:
+		if c.is_colony:
+			n += 1
+	return n
+
+
+## Etappe 7: Endosymbiose, Kolonie, Vielzelligkeit, Mutationsfehler, Kaperer-Phagen
+func _etappe7() -> void:
+	print("=== Etappe 7")
+	Run.autopilot = true
+	main.start_run("bakterie")
+	await wait(2.0)
+	var a = main.arena
+	a.player.hp_mult = 10.0
+	a.player.refresh_stats()
+	a.player.hp = a.player.max_hp
+	# Endosymbiose
+	var victim = null
+	for c in a.cells:
+		if c.team == 1 and c.spawn_t <= 0.0:
+			victim = c
+			break
+	if victim != null:
+		victim.hp = victim.max_hp * 0.1
+		victim.stun_t = 5.0
+		a.player.position = victim.position + Vector2(victim.radius + a.player.radius + 10.0, 0)
+		await wait(0.3)
+		await shot("endosymbiose_ziel")
+		var sc = a.symbiosis_candidate()
+		print("Endosymbiose-Kandidat: %s · Prompt: %s" % [sc != null, a.prompt])
+		if sc != null:
+			a.absorb_symbiont(sc)
+			print("Symbionten: %s · zweiter erlaubt: %s" % [Run.symbionts, a.symbiosis_candidate() != null])
+	# Kolonie und Vielzelligkeit
+	Run.mito_level = 6
+	Run.apply_mitosis({"id": "colony"})
+	Run.apply_mitosis({"id": "colony"})
+	a.spawn_colony()
+	await wait(1.0)
+	print("Kolonie: %d Tochterzellen" % _count_colony())
+	await shot("kolonie")
+	var hp0: float = a.player.max_hp
+	Run.apply_mitosis({"id": "multicell"})
+	for cc in a.cells.duplicate():
+		if cc.is_colony:
+			cc.die(null)
+	a.spawn_colony()
+	a.player.refresh_stats()
+	await wait(1.0)
+	print("Vielzelligkeit: %d Tochterzellen · Leben %d -> %d" % [_count_colony(), int(hp0), int(a.player.max_hp)])
+	await shot("vielzeller")
+	# Mutationsfehler bei Fusion
+	var bad := 0
+	var good := 0
+	for i in 300:
+		var r := PartDB.fuse(PartDB.make_inst("spike", 0), PartDB.make_inst("spike", 0), Run.rng)
+		var n := str(r.get("_note", ""))
+		if n.begins_with("Mutationsfehler"):
+			bad += 1
+		elif n != "":
+			good += 1
+	print("Fusionen 300: Fehlmutationen %d · Glückstreffer %d" % [bad, good])
+	# Kaperer-Phagen in der Blutbahn
+	main._enter_room({"type": "combat", "biome": "blut", "segment": 2, "room_index": 1, "mag": 40})
+	await wait(0.6)
+	a = main.arena
+	a.player.hp_mult = 10.0
+	a.player.refresh_stats()
+	a.player.hp = a.player.max_hp
+	print("Kolonie nach Raumwechsel: %d" % _count_colony())
+	var kp = a.spawn_role_enemy("kaperer", a.player.position + Vector2(160, 0))
+	a.spawn_role_enemy("kaperer", a.player.position + Vector2(-160, 60))
+	await wait(1.5)
+	a.player.hijack_cd = 0.0
+	a.player.hijack_part(kp)
+	var hj: int = a.player.hijack.size()
+	await wait(0.4)
+	await shot("kaperer")
+	a.waves_left = 0
+	var tw := 0
+	while tw < 40 and not a.player.hijack.is_empty():
+		tw += 1
+		for c in a.cells.duplicate():
+			if c.team == 1:
+				c.die(a.player)
+		await wait(0.25)
+	var br: Array = []
+	for prt in Run.design.parts:
+		if bool(prt.get("broken", false)):
+			br.append("%s%s" % [prt["inst"]["id"], " (gekapert)" if prt.get("hijack", false) else ""])
+	print("Gekapert: %d · danach %d · abgerissen %s" % [hj, a.player.hijack.size(), br])
+	Run.autopilot = false
+	Run.end_run(false)
+	main.show_main_menu()
+	await wait(0.3)
 
 
 ## Etappe 6: Phage, Stammbaum, Nachfahren, Sporenkapsel, Zellcodes

@@ -355,6 +355,7 @@ func any_broken() -> bool:
 func repair_all() -> int:
 	var n := 0
 	for p in parts:
+		p.erase("hijack")
 		if bool(p.get("broken", false)):
 			p.erase("broken")
 			n += 1
