@@ -47,6 +47,7 @@ var iframe_t := 0.0
 var flash := 0.0
 var dash_t := 0.0
 var dash_cd := 0.0
+var dash_cd_max := 1.0  # für die Ladeanzeige des Faltenkraftwerks
 var lunge_t := 0.0
 var windup := 0.0
 var windup_max := 0.0
@@ -299,8 +300,11 @@ func _try_dash(move: Vector2) -> void:
 	var dir := Vector2.ZERO
 	var cd := 1.6
 	var pulse := 0.0
-	for w in stats["weapons"]:
+	var wl: Array = stats["weapons"]
+	for wi in wl.size():
+		var w: Dictionary = wl[wi]
 		if w["type"] == "dash":
+			_anim(wi)
 			dir += -(w["dir"] as Vector2).rotated(rotation) * float(w["power"])
 			cd = minf(cd, float(w["cd"]))
 			pulse = maxf(pulse, float(w.get("pulse_dmg", 0.0)))
@@ -316,7 +320,8 @@ func _try_dash(move: Vector2) -> void:
 		power = 480.0
 	vel = vel * 0.3 + dir * power
 	dash_t = 0.35
-	dash_cd = cd
+	dash_cd = cd * (1.0 - clampf(float(stats["dash_cdr"]) / 100.0, 0.0, 0.6))
+	dash_cd_max = dash_cd
 	iframe_t = maxf(iframe_t, DASH_IFRAMES)
 	arena.fx.ring(global_position, radius * 1.6, PartDraw.glow(Color(0.5, 0.9, 1.0), 1.8), 0.3)
 	if is_player:
@@ -434,6 +439,7 @@ func _melee(w: Dictionary, idx: int) -> void:
 		if absf(wd.angle_to(to)) > arc * 0.5 and to.length() > h.radius:
 			continue
 		deal(h, float(w["dmg"]), {"contact": true, "heal": float(w.get("heal", 0.0)), "poison": float(w.get("poison", 0.0)), "knock": wd * float(w.get("knock", 100.0)),
+			"stun": float(w.get("stun", 0.0)),
 			"crit": float(w.get("crit", 0.0)), "at": origin})
 
 
@@ -1217,7 +1223,8 @@ func _draw() -> void:
 			draw_arc(w["pos"], rr, t, t + TAU * 0.8, 32, PartDraw.with_a(PartDraw.glow(ac, 1.5), 0.35), 1.5, true)
 	if windup > 0.0:
 		_draw_telegraph(ls)
-	var opts := {"shadow": Vector2(7, 11).rotated(-rotation) * ls, "flash": flash, "anims": anims}
+	var opts := {"shadow": Vector2(7, 11).rotated(-rotation) * ls, "flash": flash, "anims": anims,
+		"charge": 1.0 - clampf(dash_cd / maxf(dash_cd_max, 0.01), 0.0, 1.0)}
 	if infect_owner != null and is_instance_valid(infect_owner):
 		opts["tint"] = Color(0.8, 0.35, 1.0)
 	elif poison_t > 0.0:

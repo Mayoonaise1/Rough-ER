@@ -130,6 +130,23 @@ Engine: **Godot 4.7** (GDScript), Ziel: **Windows-Anwendung (.exe)**.
   | Cortison | **Wabenfestung:** Goldene Sechseckplatten umschließen einen magentafarbenen Kern. Gepanzert nimmt sie nur 15 % Schaden. Schwärmen die Platten zur Schalenwand aus, liegt der Kern frei (160 % Schaden), bis der Panzer zurückkehrt. | Heilt und stärkt regelmäßig ihre Begleiter. |
 
   Jedes Medikament hinterlässt eine Notiz im Laborjournal.
+- **Gegner aus dem Designpaket:** drei neue Gegnerrollen mit eigener Gestalt und eigenem Angriffsmuster. Als Elite erscheinen sie in einer stärkeren Variante.
+
+  | Gegner | Elite | Muster |
+  |---|---|---|
+  | Zangengleiter | Doppelkiefer | Gleitet in Bögen heran, bremst und spreizt die Sicheln (das Gelenk leuchtet), dann ein schneller Biss mit kurzer Verlangsamung. Der Doppelkiefer beißt 0,28 s später ein zweites Mal mit dem inneren Paar. |
+  | Stachelzyste | Kronenzyste | Hält Abstand und dreht sich langsam. Die Stacheln wachsen sichtbar und feuern entlang ihrer Achsen. Die Kronenzyste schießt erst mit den langen Stacheln, dann verzögert mit den kurzen in die Lücken. |
+  | Perlenschnur | Gabelwurm | Folgt deiner Spur statt dir direkt. Sie staucht sich mit einem Bogen vor dem Kopf und schießt dann entlang deines letzten Wegs vor. Der Gabelwurm spreizt zwei Köpfe, umfasst dich von beiden Seiten und schwenkt dann nach innen. |
+
+- **Zellformen und Teile aus dem Designpaket:**
+  - **Zellformen** (Editor, Reiter „Aussehen“): Pfeilzelle (schneller, wendiger), Schildzelle (Panzerung, etwas träger), Knospenzelle (Regeneration, Ausweichen). Die Form legt sich um die Bauteile und schneidet nie in sie hinein.
+  - **Sichelkiefer:** schließt blitzschnell und hält das Ziel kurz fest.
+  - **Widerhakendorn:** schnellt weit vor und zieht das Ziel heran.
+  - **Sporentrichter:** kurze, giftige Sporenwolke im 70°-Fächer.
+  - **Schubgeißel:** Schub und ein eigener Sprint.
+  - **Faltenkraftwerk:** Energie und kürzere Sprint-Abklingzeit. Die fünf Falten zeigen die Sprint-Ladung.
+  - **Pulsvakuole:** Druckwelle, die Gegner weit wegstößt.
+  - Alle sechs Teile werden im Laborjournal mit DNA freigeschaltet.
 - **Tab-Schutz:** Liegen beim Weiterziehen noch ungenutzte Dinge in der Schale (Evolutionsknoten, Truhe, Mutagen, Sporenkapsel oder Teile im Inventar), warnt der erste Tab-Druck und zählt sie auf. Der zweite Druck zieht trotzdem weiter und sammelt vorher alle liegende Beute ein.
 - **Look:**
   - **Mikroskop-Optik:** ein Nachbearbeitungs-Shader legt eine runde Okular-Vignette, Farbsäume am Rand (chromatische Aberration) und leichtes Filmkorn über die Welt.
@@ -159,6 +176,8 @@ scripts/
   lineage_tree.gd      Zeichnet den Stammbaum
   drug_draw.gd         Gestalt der Medikamenten-Bosse
   drug_ai.gd           Angriffsmuster der Medikamenten-Bosse
+  form_draw.gd         Gestalt der Gegner aus dem Designpaket (Zangengleiter, Stachelzyste, Perlenschnur)
+  form_ai.gd           Angriffsmuster dieser Gegner und ihrer Elitevarianten
   vis.gd               Weiche Texturen (Blobs, Bokeh) für Partikel und Schatten
   hud.gd, fx_layer.gd, parallax_field.gd, projectile.gd, pickup.gd, interactable.gd, cell_preview.gd
 assets/shaders/        agar.gdshader (Nährboden), post.gdshader (Okular-Nachbearbeitung)
@@ -205,6 +224,6 @@ Spore-Kreativität trifft Dead-Cells-Tempo. Jeder Lauf beginnt mit einer simplen
 godot --path . res://tests/autoplay.tscn -- <ausgabeordner>
 ```
 
-Mit `-- <ausgabeordner> e6` läuft nur der kurze Abschnitt zu Phage, Stammbaum, Nachfahren, Sporenkapsel und Zellcodes, mit `e7` nur Endosymbiose, Kolonie, Vielzelligkeit, Mutationsfehler und Kaperer-Phagen, mit `e8` nur die fünf Medikamenten-Bosse (zuerst als Galerie) und der Tab-Schutz, mit `gal` nur die Galerie. Mit `look` entsteht ein Vorschaubild, das Zellen in der Editor-Ansicht und im vorgeschlagenen organischen Level-Look vergleicht (`tests/cell_look_preview.gd`, noch nicht im Spiel).
+Mit `-- <ausgabeordner> e6` läuft nur der kurze Abschnitt zu Phage, Stammbaum, Nachfahren, Sporenkapsel und Zellcodes, mit `e7` nur Endosymbiose, Kolonie, Vielzelligkeit, Mutationsfehler und Kaperer-Phagen, mit `e8` nur die fünf Medikamenten-Bosse (zuerst als Galerie) und der Tab-Schutz, mit `gal` nur die Galerie, mit `form` die neuen Gegner und Teile aus dem Designpaket (Galerien, Kämpfe gegen Grund- und Eliteform, Spielzellen mit den drei Zellformen). Mit `look` entsteht ein Vorschaubild, das Zellen in der Editor-Ansicht und im vorgeschlagenen organischen Level-Look vergleicht (`tests/cell_look_preview.gd`, noch nicht im Spiel).
 
 Der Testordner ist vom Windows-Export ausgeschlossen.

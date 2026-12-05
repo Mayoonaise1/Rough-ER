@@ -298,6 +298,24 @@ func _build_look() -> void:
 	list_box.add_child(sl)
 	if design.rule() == "radial":
 		return
+	_hint("Zellform:")
+	var bgrid := GridContainer.new()
+	bgrid.columns = 2
+	list_box.add_child(bgrid)
+	for bid in ["", "pfeil", "schild", "knospe"]:
+		var bb := Button.new()
+		bb.text = "Grundform" if bid == "" else str(CellDesign.BODIES[bid]["name"])
+		bb.toggle_mode = true
+		bb.button_pressed = design.body == bid
+		bb.tooltip_text = "Umriss nach den Bauteilen, ohne Zusatzwerte." if bid == "" else str(CellDesign.BODIES[bid]["desc"])
+		bb.custom_minimum_size = Vector2(0, 32)
+		bb.pressed.connect(func():
+			design.body = bid
+			design.mark_dirty()
+			_refresh())
+		bgrid.add_child(bb)
+	if design.body != "":
+		_hint(str(CellDesign.BODIES[design.body]["desc"]))
 	var cb := CheckBox.new()
 	cb.text = "Spiegelsymmetrie beim Platzieren"
 	cb.button_pressed = symmetry

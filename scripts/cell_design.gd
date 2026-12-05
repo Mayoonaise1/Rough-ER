@@ -20,6 +20,7 @@ var accent: Color = Color(0, 0, 0, 0)  # zweite Farbe (Kapselhälfte)
 var imprint: String = ""  # Prägung auf Tabletten
 var drug: String = ""  # Medikamenten-Boss: eigene Kreatur-Grafik
 var form: String = ""  # Gegner aus dem Designpaket: eigene Gestalt (FormDraw)
+var body: String = ""  # Zellform aus dem Designpaket: "", "pfeil", "schild", "knospe"
 var attrs: Dictionary = {}  # Grundwerte des Spielers (atk, met, mem); leer bei Gegnern
 var bonus: Dictionary = {}  # Zusatzwerte aus Mitose-Karten (bei Gegnern: Biom-Variante)
 var role: String = ""  # Gegnerrolle (rammer, sniper, ...)
@@ -232,7 +233,7 @@ func to_dict() -> Dictionary:
 		arr.append({"id": inst["id"], "rarity": int(inst["rarity"]), "mods": (inst["mods"] as Array).duplicate(true),
 			"q": int(p["q"]), "r": int(p["r"]), "rot": int(p["rot"]),
 			"grp": int(p.get("grp", -1)), "copy": bool(p.get("copy", false))})
-	return {"name": cell_name, "color": color.to_html(false), "wobble": wobble, "arch": arch, "look": look, "parts": arr}
+	return {"name": cell_name, "color": color.to_html(false), "wobble": wobble, "arch": arch, "look": look, "body": body, "parts": arr}
 
 
 static func from_dict(data: Dictionary) -> CellDesign:
@@ -242,6 +243,7 @@ static func from_dict(data: Dictionary) -> CellDesign:
 	d.wobble = float(data.get("wobble", 1.0))
 	d.arch = str(data.get("arch", ""))
 	d.look = str(data.get("look", ""))
+	d.body = str(data.get("body", ""))
 	d.parts.clear()
 	var grp_map := {}
 	var copies: Array = []
@@ -484,6 +486,10 @@ func _recompute() -> void:
 	s["regen"] = float(s["regen"]) + 0.3 * float(attrs.get("met", 0))
 	for k in bonus:
 		s[k] = float(s.get(k, 0.0)) + float(bonus[k])
+	if BODIES.has(body):
+		var bs: Dictionary = BODIES[body]["stats"]
+		for k in bs:
+			s[k] = float(s.get(k, 0.0)) + float(bs[k])
 	s["thrust_vecs"] = thrust
 	s["weapons"] = weapons
 	s["mass_factor"] = 1.0 + maxf(0.0, mass - 2.0) * 0.055
@@ -516,9 +522,62 @@ func _compute_outline() -> void:
 		for i in N_OUTLINE:
 			sm[i] = (_radii[(i - 1 + N_OUTLINE) % N_OUTLINE] + _radii[i] * 2.0 + _radii[(i + 1) % N_OUTLINE]) * 0.25
 		_radii = sm
+	if BODIES.has(body):
+		_apply_body()
 	_extent = HEX
 	for i in N_OUTLINE:
 		_extent = maxf(_extent, _radii[i])
+
+
+## Zellformen aus dem Designpaket: formen den Umriss um die Bauteile herum (nie enger als die Teile).
+const BODIES := {
+	"pfeil": {"name": "Pfeilzelle", "desc": "Schmal mit einer Spitze vorn und Heckkerbe: schneller und wendiger.",
+		"stats": {"speed_pct": 8.0, "turn": 0.5}},
+	"schild": {"name": "Schildzelle", "desc": "Breiter Schild mit geraden Flanken und Rückenzacken: mehr Panzerung, etwas träger.",
+		"stats": {"armor": 3.0, "speed_pct": -5.0}},
+	"knospe": {"name": "Knospenzelle", "desc": "Drei Lappen um einen Kern, zwei Knospen am Heck: regeneriert und weicht besser aus.",
+		"stats": {"regen": 0.8, "dodge": 3.0}},
+}
+
+
+static func _bump(a: float, c: float, w: float) -> float:
+	var da: float = wrapf(a - c, -PI, PI)
+	return exp(-(da * da) / (w * w))
+
+
+func _apply_body() -> void:
+	var mean := 0.0
+	var mx := 0.0
+	for i in N_OUTLINE:
+		mean += _radii[i]
+		mx = maxf(mx, _radii[i])
+	mean /= N_OUTLINE
+	for i in N_OUTLINE:
+		var a: float = TAU * i / N_OUTLINE
+		var r: float = _radii[i]
+		var ca: float = cos(a)
+		match body:
+			"pfeil":
+				# genau eine Spitze vorn, flache Einbuchtung am Heck
+				var cone: float = maxf(0.0, 1.0 - absf(wrapf(a, -PI, PI)) / 0.75)
+				r += mean * 0.5 * pow(cone, 1.6)
+				r -= mean * 0.12 * _bump(a, PI, 0.22)
+			"schild":
+				# gerade Montageflanken oben und unten, kurze Nase, drei Rückenzacken
+				var sa: float = absf(sin(a))
+				var flank: float = mx * 1.05 / maxf(sa, 0.05)
+				r = maxf(r, minf(flank, r * 1.35)) if sa > 0.55 else r * 1.08
+				r += mean * 0.18 * pow(maxf(0.0, ca), 8.0)
+				if ca < -0.35:
+					var saw: float = fposmod((a - PI * 0.62) / (PI * 0.76) * 3.0, 1.0)
+					r += mean * 0.22 * (1.0 - absf(saw * 2.0 - 1.0))
+			"knospe":
+				# zwei Knospen links oben und unten, Hälse als Engstellen
+				r += mean * 0.42 * (_bump(a, 2.58, 0.33) + _bump(a, -2.58, 0.33))
+				r += mean * 0.12 * pow(maxf(0.0, ca), 4.0)
+				r -= mean * 0.08 * (_bump(a, 2.05, 0.12) + _bump(a, -2.05, 0.12))
+				r = maxf(r, _radii[i] * 0.96)
+		_radii[i] = r
 
 
 func capsid_r() -> float:

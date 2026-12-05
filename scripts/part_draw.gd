@@ -260,13 +260,131 @@ static func draw_part(ci: CanvasItem, shape: String, p: Vector2, d: Vector2, c: 
 				var u := Vector2.from_angle(k * PI / 3.0 + 0.3)
 				ci.draw_line(p - u * s * 0.75, p + u * s * 0.75, with_a(glow(c, 1.3), 0.8), 1.4 * w, true)
 			ci.draw_circle(p, s * 0.16, glow(c, 1.6))
+		"schubgeissel", "sichelkiefer", "widerhakendorn", "sporentrichter", "faltenkraftwerk", "pulsvakuole":
+			_atlas_part(ci, shape, p, d, c, t, s, anim)
 		_:
 			blob(ci, p, s * 0.55, c)
 
 
+## Bauteile aus dem Designpaket (R = 0,3 Hexfelder, wie der Kernradius im Atlas)
+static func _atlas_part(ci: CanvasItem, shape: String, p: Vector2, d: Vector2, c: Color, t: float, s: float, anim: float) -> void:
+	var side := d.orthogonal()
+	var R: float = s * 0.34
+	var p0: Vector2 = p
+	if shape in ["schubgeissel", "sichelkiefer", "widerhakendorn", "sporentrichter"]:
+		p = p + d * s * 0.45  # Ansatz an der Membran, nicht in der Hexmitte
+	var edge: Color = c.lightened(0.55)
+	var fill := Color(c.r * 0.42, c.g * 0.42, c.b * 0.45, 0.85)
+	match shape:
+		"schubgeissel":
+			# S-Linie 9R, Wurzel fest, Welle läuft zum freien Ende; beim Sprint zwei kräftige Wellen
+			var amp: float = R * (1.2 + anim * 0.6)
+			var pts := PackedVector2Array()
+			for i in 25:
+				var u: float = i / 24.0
+				var ph: float = u * TAU * (1.0 + anim) - t * (7.0 + anim * 14.0)
+				pts.append(p + d * u * R * 9.0 * (1.0 - anim * 0.08) + side * sin(ph) * amp * u)
+			ci.draw_polyline(pts, Color(c.r, c.g, c.b, 0.75), R * 0.45, true)
+			ci.draw_polyline(pts, glow(edge, 1.3), R * 0.14, true)
+			ci.draw_circle(p, R * 0.6, fill)
+			ci.draw_arc(p, R * 0.6, 0, TAU, 14, glow(edge, 1.2), 1.2, true)
+		"sichelkiefer":
+			# zwei Sicheln an einem gemeinsamen Gelenk; Angriff = zu, kurz halten, wieder auf
+			var joint: Vector2 = p + d * R * 0.3
+			var open: float = 0.12 + sin(t * 3.0) * 0.03 - anim * 0.42
+			var L: float = R * 6.4
+			for sg in [-1.0, 1.0]:
+				var cl := PackedVector2Array()
+				for i in 13:
+					var u: float = i / 12.0
+					cl.append(joint + (d * u * L + side * sg * L * 0.36 * sin(u * PI * 0.88)).rotated(-sg * open))
+				var left := PackedVector2Array()
+				var right := PackedVector2Array()
+				for i in 13:
+					var u: float = i / 12.0
+					var dv: Vector2 = (cl[mini(i + 1, 12)] - cl[maxi(i - 1, 0)]).normalized()
+					var ww: float = R * 0.55 * sin(minf(u * 1.7, 1.0) * PI * 0.5) * (1.0 - u) + R * 0.08
+					left.append(cl[i] + dv.orthogonal() * ww)
+					right.append(cl[i] - dv.orthogonal() * ww)
+				right.reverse()
+				var poly := left + right
+				ci.draw_colored_polygon(poly, fill)
+				ci.draw_polyline(closed(poly), glow(edge, 1.2 + anim * 0.6), 1.3, true)
+				ci.draw_polyline(cl.slice(3, 12), glow(c.lightened(0.7), 1.3 + anim), 1.0, true)
+			ci.draw_circle(joint, R * 0.55, fill)
+			ci.draw_arc(joint, R * 0.55, 0, TAU, 14, glow(edge, 1.4), 1.4, true)
+		"widerhakendorn":
+			# gerader Schaft mit Hauptspitze und je zwei rückwärts gerichteten Haken; Angriff = Vorschnellen
+			var push: float = R * 3.0 * anim
+			var base: Vector2 = p + d * push
+			var L: float = R * 8.4
+			var hw: float = R * 0.32
+			var poly := PackedVector2Array([base + side * hw])
+			for k in [0.45, 0.72]:
+				var hb: Vector2 = base + d * L * k
+				poly.append(hb + side * hw)
+				poly.append(hb - d * R * 1.0 + side * R * 1.4)
+				poly.append(hb + d * R * 0.35 + side * hw)
+			poly.append(base + d * L)
+			for k in [0.72, 0.45]:
+				var hb2: Vector2 = base + d * L * k
+				poly.append(hb2 + d * R * 0.35 - side * hw)
+				poly.append(hb2 - d * R * 1.0 - side * R * 1.4)
+				poly.append(hb2 - side * hw)
+			poly.append(base - side * hw)
+			ci.draw_colored_polygon(poly, fill)
+			ci.draw_polyline(closed(poly), glow(edge, 1.2 + anim * 0.8), 1.2, true)
+			ci.draw_line(base + d * R * 0.5, base + d * L * 0.95, glow(Color("ffe2b8"), 1.3 + anim), 1.0, true)
+			ci.draw_circle(p, R * 0.7, Color(c.r * 0.3, c.g * 0.3, c.b * 0.35, 0.9))
+			ci.draw_line(p0, p, Color(c.r * 0.5, c.g * 0.5, c.b * 0.55, 0.9), R * 0.6, true)
+		"sporentrichter":
+			# enger Hals, aufgefächerter Trichter mit konkaver Lippe, drei Sporen wandern zur Lippe
+			var L: float = R * 5.7
+			var poly := PackedVector2Array()
+			for i in 9:
+				var u: float = i / 8.0
+				poly.append(p + d * u * L + side * lerpf(R * 0.6, R * 2.5, u * u))
+			for i in 9:
+				var u: float = 1.0 - i / 8.0 * 2.0
+				poly.append(p + d * (L - R * 0.9 * (1.0 - u * u)) + side * u * R * 2.5)
+			for i in range(8, -1, -1):
+				var u: float = i / 8.0
+				poly.append(p + d * u * L - side * lerpf(R * 0.6, R * 2.5, u * u))
+			ci.draw_colored_polygon(poly, fill)
+			ci.draw_polyline(closed(poly), glow(edge, 1.2 + anim * 0.6), 1.2, true)
+			for k in 3:
+				var pos: float = lerpf(0.25 + k * 0.12, 0.85, clampf(anim * 1.5, 0.0, 1.0))
+				var off: float = (k - 1) * R * lerpf(0.35, 1.3, pos)
+				ci.draw_circle(p + d * L * pos + side * off, R * 0.42, glow(Color("f7dcff"), 1.2 + anim * 0.8))
+		"faltenkraftwerk":
+			# Kapsel 6,6R × 3,5R mit fünf Falten; helle Falten = Sprint-Ladung
+			var ang: float = d.angle() + PI * 0.5
+			var ax := Vector2.from_angle(ang)
+			var cap := ellipse(p, R * 3.3, R * 1.75, ang, 22)
+			ci.draw_colored_polygon(cap, Color(c.r * 0.45, c.g * 0.35, c.b * 0.25, 0.9))
+			ci.draw_colored_polygon(ellipse(p + Vector2(-R * 0.2, -R * 0.2), R * 2.6, R * 1.2, ang, 18), Color(c.r, c.g * 0.85, c.b * 0.55, 0.35))
+			ci.draw_polyline(closed(cap), glow(edge, 1.1), 1.2, true)
+			var lit: int = int(floor(clampf(anim, 0.0, 1.0) * 5.0 + 0.001))
+			for k in 5:
+				var fx: Vector2 = p + ax * R * (k - 2) * 1.15
+				var fh: float = R * (1.2 - absf(k - 2) * 0.18)
+				var on: bool = k < lit
+				ci.draw_line(fx - ax.orthogonal() * fh, fx + ax.orthogonal() * fh,
+					glow(Color("fff2b3"), 1.8) if on else Color(c.r * 0.22, c.g * 0.16, c.b * 0.12, 1.0), 1.6 if on else 1.1, true)
+		"pulsvakuole":
+			# Blase 2,3R, Druckring 1,6R pulsiert; nach dem Stoß zieht er sich zusammen
+			var ring_r: float = R * (1.6 + sin(t * TAU / 1.4) * 0.12) * (1.0 - anim * 0.6)
+			ci.draw_circle(p, R * 2.3, Color(c.r * 0.35, c.g * 0.4, c.b * 0.42, 0.55))
+			ci.draw_arc(p, R * 2.3, 0, TAU, 24, glow(edge, 1.1), 1.3, true)
+			ci.draw_arc(p, ring_r, 0, TAU, 20, glow(c, 1.3 + anim), 1.2, true)
+			ci.draw_circle(p + Vector2(-R * 0.9, R * 0.6), R * 0.3, Color(c.r, c.g, c.b, 0.5))
+			ci.draw_circle(p + Vector2(R * 0.8, -R * 0.9), R * 0.22, Color(c.r, c.g, c.b, 0.5))
+			ci.draw_circle(p, R * 0.6, glow(Color("e7fff6"), 1.4 + anim))
+
+
 static func is_appendage(cat: String, shape: String) -> bool:
 	if cat == "move" or cat == "weapon":
-		return not (shape in ["acid", "magma", "electro", "cryo"])
+		return not (shape in ["acid", "magma", "electro", "cryo", "pulsvakuole"])
 	return false
 
 
@@ -362,6 +480,8 @@ static func draw_cell(ci: CanvasItem, d: CellDesign, t: float, opts: Dictionary 
 		if is_appendage(def["cat"], def["shape"]):
 			continue
 		var an: float = float(anims[widx[i]]) if widx.has(i) and widx[i] < anims.size() else 0.0
+		if def["shape"] == "faltenkraftwerk":
+			an = float(opts.get("charge", 1.0))
 		var pc: Color = def["col"]
 		if def["cat"] == "core":
 			pc = col.lerp(pc, 0.5)

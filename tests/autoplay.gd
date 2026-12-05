@@ -556,6 +556,10 @@ func _formen() -> void:
 	gl.add_child(fg2)
 	await wait(1.0)
 	await shot("form_galerie_wuermer")
+	fg2.queue_free()
+	gl.add_child(load("res://tests/atlas_parts_gallery.gd").new())
+	await wait(1.0)
+	await shot("atlas_teile")
 	gl.queue_free()
 	await wait(0.2)
 	Run.autopilot = true
@@ -597,6 +601,32 @@ func _formen() -> void:
 			print("Form %s%s: Name %s · Radius %.0f · Zustände %s · Geschosse max %d · Schaden am Spieler %.0f" % [role,
 				" (Elite)" if elite else "", e.display_name if is_instance_valid(e) else "?", e.radius if is_instance_valid(e) else 0.0,
 				str(states.keys()), proj_max, hp0 - a.player.hp])
+	# Spielzelle mit den neuen Teilen im echten Kampf
+	Run.autopilot = true
+	for body in ["pfeil", "schild", "knospe"]:
+		var d := CellDesign.new()
+		d.arch = "bakterie"
+		d.init_nucleus()
+		d.color = Color("53db9e")
+		d.body = body
+		var parts: Array = {"pfeil": [["sichelkiefer", 1, 0, 0], ["schubgeissel", -1, 0, 3], ["faltenkraftwerk", 0, 1, 0]],
+			"schild": [["widerhakendorn", 1, 0, 0], ["pulsvakuole", 0, -1, 0], ["flagellum", -1, 0, 3]],
+			"knospe": [["sporentrichter", 1, 0, 0], ["pulsvakuole", -1, 1, 0], ["cilia", -1, 0, 3]]}[body]
+		for e in parts:
+			d.add_part(PartDB.make_inst(e[0], 1), e[1], e[2], e[3])
+		Run.design = d
+		main._enter_room({"type": "combat", "biome": "ursuppe", "segment": 0, "room_index": 1, "mag": 40})
+		await wait(0.5)
+		var a = main.arena
+		a.player.hp_mult = 20.0
+		a.player.refresh_stats()
+		a.player.hp = a.player.max_hp
+		var k0: int = Run.kills
+		await wait(8.0)
+		await shot("atlas_kampf_" + body)
+		var st: Dictionary = a.player.design.get_stats()
+		print("Zellform %s: Radius %.0f · Waffen %d · Tempo %+.0f %% · Panzer %.0f · Sprint-CDR %.0f %% · Kills %d" % [body, a.player.radius,
+			(st["weapons"] as Array).size(), float(st["speed_pct"]), float(st["armor"]), float(st["dash_cdr"]), Run.kills - k0])
 	Run.end_run(false)
 	main.show_main_menu()
 	await wait(0.3)

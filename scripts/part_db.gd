@@ -21,6 +21,7 @@ const STAT_NAMES := {
 	"resist_gain": "% Resistenz-Aufbau", "engulf_pct": "% Verschlingen-Schwelle", "digest_heal": "% Verdauungsheilung",
 	"host_cap": "max. Wirte", "host_pct": "% Wirt-Stärke", "infect_amp": "% Schaden gegen Infizierte",
 	"cheat_death": "Todesrettung pro Raum", "lysis_pct": "% Lyseschaden", "lysis_clones": "Lyse-Klone", "frag_pct": "% Teilschaden",
+	"dash_cdr": "% kürzere Sprint-Abklingzeit",
 }
 
 const MOD_POOL := [
@@ -56,7 +57,24 @@ var PARTS := {
 		"cat": "move", "col": Color(0.4, 0.9, 1.0), "shape": "fin", "unlock": 55, "thrust": 80.0,
 		"stats": {"turn": 1.5, "dodge": 4.0}, "mass": 0.5},
 
+	"schubgeissel": {"name": "Schubgeißel", "desc": "Kräftige S-Geißel: Schub und [Leertaste] Sprint in Gegenrichtung der Geißel.",
+		"cat": "move", "col": Color("5ce4cc"), "shape": "schubgeissel", "unlock": 35, "thrust": 140.0,
+		"weapon": {"type": "dash", "power": 560.0, "cd": 1.4}, "mass": 0.6},
+
 	# ---------- Waffen ----------
+	"sichelkiefer": {"name": "Sichelkiefer", "desc": "[LMT] Zwei Sicheln an einem Gelenk: schließen blitzschnell und halten das Ziel kurz fest.",
+		"cat": "weapon", "col": Color("5ce4cc"), "shape": "sichelkiefer", "unlock": 45,
+		"weapon": {"type": "melee", "dmg": 22.0, "cd": 0.8, "range": 50.0, "arc": 1.1, "heal": 0.0, "knock": 0.0, "stun": 0.35}, "mass": 0.7},
+	"widerhakendorn": {"name": "Widerhakendorn", "desc": "[LMT] Schnellt weit vor und zieht das getroffene Ziel mit den Widerhaken heran.",
+		"cat": "weapon", "col": Color("f75366"), "shape": "widerhakendorn", "unlock": 55,
+		"weapon": {"type": "melee", "dmg": 18.0, "cd": 0.9, "range": 74.0, "arc": 0.45, "heal": 0.0, "knock": -280.0}, "mass": 0.8},
+	"sporentrichter": {"name": "Sporentrichter", "desc": "[LMT] Stößt eine kurze, giftige Sporenwolke in einem breiten Fächer aus.",
+		"cat": "weapon", "col": Color("ae73ef"), "shape": "sporentrichter", "unlock": 50,
+		"weapon": {"type": "shooter", "dmg": 5.0, "cd": 0.9, "speed": 320.0, "count": 5, "spread": 0.6, "pierce": 1,
+			"energy": 7.0, "poison": 4.0, "slow": 0.0, "homing": false, "radial": false, "life": 0.45, "size": 8.0}, "mass": 0.6},
+	"pulsvakuole": {"name": "Pulsvakuole", "desc": "[RMT] Baut Druck auf und stößt Gegner mit einer Ringwelle weit weg.",
+		"cat": "weapon", "col": Color("5ce4cc"), "shape": "pulsvakuole", "unlock": 50,
+		"weapon": {"type": "pulse", "dmg": 12.0, "cd": 2.0, "radius": 125.0, "energy": 18.0, "knock": 560.0, "stun": 0.0}, "mass": 0.6},
 	"spike": {"name": "Stachel", "desc": "Kontaktschaden in Spitzenrichtung. Je schneller du bist, desto härter – rammen!",
 		"cat": "weapon", "col": Color(1.0, 0.45, 0.45), "shape": "spike", "unlock": 0,
 		"weapon": {"type": "spike", "dmg": 14.0}, "mass": 0.5},
@@ -111,6 +129,9 @@ var PARTS := {
 		"stats": {"armor": 7.0, "omni": -6.0}, "mass": 1.5},
 
 	# ---------- Organellen ----------
+	"faltenkraftwerk": {"name": "Faltenkraftwerk", "desc": "Fünf Falten laden den Sprint: Energie-Regeneration und kürzere Sprint-Abklingzeit.",
+		"cat": "utility", "col": Color("ed9660"), "shape": "faltenkraftwerk", "unlock": 45,
+		"stats": {"energy_regen": 6.0, "dash_cdr": 20.0}, "mass": 0.5},
 	"mito": {"name": "Mitochondrium", "desc": "Kraftwerk: Energie-Regeneration und Angriffstempo.",
 		"cat": "utility", "col": Color(1.0, 0.5, 0.4), "shape": "mito", "unlock": 0,
 		"stats": {"energy_regen": 9.0, "rate_pct": 6.0}, "mass": 0.5},
