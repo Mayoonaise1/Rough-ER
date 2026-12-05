@@ -139,7 +139,10 @@ Engine: **Godot 4.7** (GDScript), Ziel: **Windows-Anwendung (.exe)**.
   | Perlenschnur | Gabelwurm | Folgt deiner Spur statt dir direkt. Sie staucht sich mit einem Bogen vor dem Kopf und schießt dann entlang deines letzten Wegs vor. Der Gabelwurm spreizt zwei Köpfe, umfasst dich von beiden Seiten und schwenkt dann nach innen. |
 
 - **Zellformen und Teile aus dem Designpaket:**
-  - **Zellformen** (Editor, Reiter „Aussehen“): Pfeilzelle (schneller, wendiger), Schildzelle (Panzerung, etwas träger), Knospenzelle (Regeneration, Ausweichen). Die Form legt sich um die Bauteile und schneidet nie in sie hinein.
+  - **Zellformen** (Wahl beim Start nach dem Archetyp, danach fest; nur Bakterie und Amöbe, Kapsid-Zellen haben eine feste Hülle). Die Form legt sich um die Bauteile und schneidet nie in sie hinein:
+    - Pfeilzelle: Tempo +14 %, Drehtempo +1, Krit +5 %, Leben −15
+    - Schildzelle: Panzerung +5, Leben +30, Dornen +4, Tempo −10 %, Drehtempo −0,4
+    - Knospenzelle: Regeneration +1,5/s, Ausweichen +7 %, Sammelradius +40, Schaden −8 %
   - **Sichelkiefer:** schließt blitzschnell und hält das Ziel kurz fest.
   - **Widerhakendorn:** schnellt weit vor und zieht das Ziel heran.
   - **Sporentrichter:** kurze, giftige Sporenwolke im 70°-Fächer.
@@ -147,12 +150,18 @@ Engine: **Godot 4.7** (GDScript), Ziel: **Windows-Anwendung (.exe)**.
   - **Faltenkraftwerk:** Energie und kürzere Sprint-Abklingzeit. Die fünf Falten zeigen die Sprint-Ladung.
   - **Pulsvakuole:** Druckwelle, die Gegner weit wegstößt.
   - Alle sechs Teile werden im Laborjournal mit DNA freigeschaltet.
+- **Mutationsstation:** In der Tauschprobe und im Brutschrank. Drei Teile aus dem Inventar werden zu einem neuen, zufälligen Teil. Die Rarität ist der Durchschnitt der drei, mit Chance auf eine Stufe mehr (sicher bei drei gleichen Raritäten). Meist stammt die Kategorie von einem der drei Teile.
+- **Speichern und Fortsetzen:** Der Lauf wird automatisch gespeichert, sobald der Labortisch erscheint. Im Hauptmenü setzt „Fortsetzen“ dort fort. Das Pausemenü hat „Speichern & Hauptmenü“; die laufende Probe zählt dann nicht. Tod, Sieg oder ein neuer Lauf löschen den Spielstand (`user://rough_er_run.save`).
+- **Editor:** Inventar und Fusion zeigen die Teile als Kacheln mit Grafik und Rarität. Details erscheinen beim Überfahren im Infofeld, die Bedienung steht als eine Zeile unter dem Raster, die Evolutionsrezepte lassen sich aufklappen.
+- **Boss-Vorschau:** Der Boss einer auffälligen Probe (Biom-Boss, Medikament oder Champion) wird beim Erzeugen der Probe festgelegt. Am Labortisch sieht man so genau den Boss, der darin wartet.
 - **Tab-Schutz:** Liegen beim Weiterziehen noch ungenutzte Dinge in der Schale (Evolutionsknoten, Truhe, Mutagen, Sporenkapsel oder Teile im Inventar), warnt der erste Tab-Druck und zählt sie auf. Der zweite Druck zieht trotzdem weiter und sammelt vorher alle liegende Beute ein.
 - **Look:**
   - **Mikroskop-Optik:** ein Nachbearbeitungs-Shader legt eine runde Okular-Vignette, Farbsäume am Rand (chromatische Aberration) und leichtes Filmkorn über die Welt.
   - **Hintergrund:** ein Agar-Shader erzeugt Nährboden-Struktur, Waben und Lichtkaustik. Die Parallaxe-Ebenen zeigen unscharfe Teilchen, im Vordergrund als Bokeh.
   - **Membranen:** dichter Fresnel-Saum, Zytoplasma-Körnchen, Farbhof, weicher Kontaktschatten und Glanzpunkt.
   - **Weitere Elemente:** Hindernisse mit weichem Schatten, Verlauf und Glanz. Funken und Spritzer werden als weiche, leuchtende Partikel gezeichnet.
+  - **Level-Look:** Im Level verschmelzen die Bauteile mit der Zelle. Organellen schimmern als weiche Leuchtflecken, Anhänge wachsen aus der Membran, die Farben ziehen zur Zellfarbe. Der Editor zeigt die Teile weiterhin klar abgegrenzt.
+  - **Phage:** langgestreckter, facettierter Kopf mit Kragen und sichtbarer DNA-Spirale. So unterscheidet sie sich klar vom runden Sechseck-Kapsid des Virus.
   - **Bestehende Basis:** HDR-Glow, mehrschichtige Parallaxe, Lichtstrahlen und wabernde Membranen.
   - **Oberfläche:** Schrift Exo 2 (SIL Open Font License, `assets/fonts/OFL-Exo2.txt`), Titel mit Kontur, Schaltflächen mit Leuchtschatten.
 
@@ -169,6 +178,8 @@ scripts/
   arena.gd             Petrischale: Wellen, Bosse, Beute, Brutschrank
   lab_table.gd         Labortisch: Wahl der nächsten Probe
   cell_editor.gd       Der Evolutions-Editor
+  part_tile.gd         Kachel für ein Teil (Inventar, Fusion, Mutationsstation)
+  recycler.gd          Mutationsstation
   meta.gd              Metaprogression & Speicherstand (user://rough_er_meta.json)
   (Archetypen stehen in part_db.gd unter ARCHETYPES)
   run_state.gd         Zustand des aktuellen Laufs, Wegwahl
@@ -224,6 +235,6 @@ Spore-Kreativität trifft Dead-Cells-Tempo. Jeder Lauf beginnt mit einer simplen
 godot --path . res://tests/autoplay.tscn -- <ausgabeordner>
 ```
 
-Mit `-- <ausgabeordner> e6` läuft nur der kurze Abschnitt zu Phage, Stammbaum, Nachfahren, Sporenkapsel und Zellcodes, mit `e7` nur Endosymbiose, Kolonie, Vielzelligkeit, Mutationsfehler und Kaperer-Phagen, mit `e8` nur die fünf Medikamenten-Bosse (zuerst als Galerie) und der Tab-Schutz, mit `gal` nur die Galerie, mit `form` die neuen Gegner und Teile aus dem Designpaket (Galerien, Kämpfe gegen Grund- und Eliteform, Spielzellen mit den drei Zellformen). Mit `look` entsteht ein Vorschaubild, das Zellen in der Editor-Ansicht und im vorgeschlagenen organischen Level-Look vergleicht (`tests/cell_look_preview.gd`, noch nicht im Spiel).
+Mit `-- <ausgabeordner> e6` läuft nur der kurze Abschnitt zu Phage, Stammbaum, Nachfahren, Sporenkapsel und Zellcodes, mit `e7` nur Endosymbiose, Kolonie, Vielzelligkeit, Mutationsfehler und Kaperer-Phagen, mit `e8` nur die fünf Medikamenten-Bosse (zuerst als Galerie) und der Tab-Schutz, mit `gal` nur die Galerie, mit `form` die neuen Gegner und Teile aus dem Designpaket (Galerien, Kämpfe gegen Grund- und Eliteform, Spielzellen mit den drei Zellformen). Mit `neu` laufen Zellformwahl, Editor-Kacheln, Mutationsstation, Archetypen im Editor- und Level-Look, Boss-Vorschau sowie Speichern und Fortsetzen. Mit `look` entsteht das ursprüngliche Vorschaubild zum Level-Look (`tests/cell_look_preview.gd`).
 
 Der Testordner ist vom Windows-Export ausgeschlossen.

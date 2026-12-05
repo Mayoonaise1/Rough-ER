@@ -614,6 +614,20 @@ func _neu() -> void:
 	main.lab.hovered = 0
 	await wait(0.8)
 	await shot("boss_vorschau_fokus")
+	# Speichern & Fortsetzen
+	var inv_n: int = Run.inventory.size()
+	var bio: int = Run.biomass
+	print("Spielstand vorhanden: %s · %s" % [Run.has_save(), Run.save_summary()])
+	Run.active = false
+	Run.inventory = []
+	main.show_main_menu()
+	await wait(0.5)
+	await shot("hauptmenue_fortsetzen")
+	main.continue_run()
+	await wait(1.2)
+	print("Fortgesetzt: aktiv %s · Zellform %s · Inventar %d (vorher %d) · Biomasse %d (vorher %d) · Proben %d" % [Run.active, Run.design.body,
+		Run.inventory.size(), inv_n, Run.biomass, bio, main.lab.dishes.size() if main.lab != null else -1])
+	await shot("fortgesetzt_labortisch")
 	# und den Kampf zur ersten Vorschau
 	main._enter_room(exits[0])
 	await wait(2.5)

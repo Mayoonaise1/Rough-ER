@@ -344,7 +344,11 @@ func show_main_menu() -> void:
 	_label(vb, "DNA: %d   ·   Läufe: %d   ·   Siege: %d" % [Meta.dna(), int(d["runs"]), int(d["wins"])], 17, Color(0.6, 0.85, 1.0))
 	_label(vb, "Kryo-Archiv: %d gefallene Zellen · %d Champions" % [(d["graveyard"] as Array).size(), (d["champions"] as Array).size()], 15, Color(0.75, 0.65, 1.0))
 	vb.add_child(HSeparator.new())
-	_btn(vb, "Neuer Lauf", show_start_select, 56.0)
+	if Run.has_save():
+		var cb := _btn(vb, "Fortsetzen", continue_run, 56.0)
+		cb.tooltip_text = Run.save_summary()
+		_label(vb, Run.save_summary(), 14, Color(0.6, 0.95, 0.8))
+	_btn(vb, "Neuer Lauf", show_start_select, 56.0 if not Run.has_save() else 48.0)
 	_btn(vb, "Laborjournal  (Metaprogression)", show_genlab)
 	_btn(vb, "Stammbaum  (Abstammung & Archetypen)", show_lineage)
 	_btn(vb, "Kryo-Archiv  (Ahnen, Champions & Zellcodes)", show_archive)
@@ -677,6 +681,20 @@ func show_archive() -> void:
 
 # ------------------------------------------------------------------ Lauf
 
+## Gespeicherten Lauf am Labortisch fortsetzen
+func continue_run() -> void:
+	var exits: Array = Run.load_run()
+	if exits.is_empty():
+		Run.active = false
+		Run.clear_save()
+		show_main_menu()
+		return
+	_clear_ui()
+	_remove_backdrop()
+	Sfx.set_medium("lab")
+	_show_lab(exits)
+
+
 func start_run(sid: String, body: String = "") -> void:
 	Run.new_run(sid, chosen_bsl, null, body)
 	Meta.add_note("start")
@@ -831,6 +849,8 @@ func _show_lab(exits: Array) -> void:
 	lab.theme = ui_theme
 	ui_layer.add_child(lab)
 	lab.setup(self, exits)
+	# Speicherpunkt: zwischen zwei Proben lässt sich der Lauf später fortsetzen
+	Run.save_run(exits)
 	var tw := create_tween()
 	tw.tween_property(fade, "color:a", 0.0, 0.45)
 	transitioning = false
@@ -901,6 +921,12 @@ func _show_pause() -> void:
 	mb.pressed.connect(func(): mb.text = "Musik: " + ("an" if Sfx.toggle_music() else "aus"))
 	var sb := _btn(vb, "Soundeffekte: " + ("an" if Sfx.sfx_on else "aus"), func(): pass)
 	sb.pressed.connect(func(): sb.text = "Soundeffekte: " + ("an" if Sfx.toggle_sfx() else "aus"))
+	if Run.has_save():
+		var qb := _btn(vb, "Speichern & Hauptmenü", func():
+			_hide_pause()
+			Run.active = false
+			show_main_menu())
+		qb.tooltip_text = "Weiter geht es später am letzten Labortisch (die laufende Probe zählt nicht)."
 	_btn(vb, "Lauf aufgeben", func():
 		_hide_pause()
 		on_player_died())

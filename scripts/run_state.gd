@@ -78,6 +78,7 @@ static func best_heirloom(design_dict: Dictionary, arch_id: String) -> Dictionar
 
 
 func new_run(arch_id: String, p_bsl: int = 1, ancestor = null, p_body: String = "") -> void:
+	clear_save()
 	rng.randomize()
 	bsl = clampi(p_bsl, 1, Meta.bsl_max())
 	dmg_log = {"contact": 0.0, "proj": 0.0, "poison": 0.0, "area": 0.0}
@@ -514,10 +515,90 @@ func apply_plasmid() -> String:
 	return "Gentransfer: %s erhält +%s %s" % [PartDB.PARTS[inst["id"]]["name"], PartDB._fmt(float(mod[1])), PartDB.STAT_NAMES.get(mod[0], mod[0])]
 
 
+# ------------------------------------------------------------------ Spielstand des Laufs
+
+const SAVE_PATH := "user://rough_er_run.save"
+const SAVE_KEYS := ["arch", "biomass", "dna", "growth", "growth_hp", "mito_xp", "mito_level", "pending_levels",
+	"attr", "bonus_stats", "bsl", "ancestor_id", "weakness", "inherited", "lineage_id", "capsule_dna", "capsule_found",
+	"symbionts", "colony", "multicell", "dmg_log", "pressure", "kills", "rooms_cleared", "hp", "current"]
+
+
+## Speichert den Lauf am Labortisch (zwischen zwei Proben); exits sind die angebotenen Proben.
+func save_run(exits: Array) -> void:
+	if not active or autopilot:
+		return
+	var data := {"version": 1, "design": design.to_dict(), "inventory": inventory.duplicate(true), "exits": exits.duplicate(true),
+		"rng_seed": rng.seed, "rng_state": rng.state, "time": Time.get_datetime_string_from_system(false, true)}
+	for k in SAVE_KEYS:
+		var v = get(k)
+		data[k] = v.duplicate(true) if (v is Dictionary or v is Array) else v
+	var f := FileAccess.open(SAVE_PATH, FileAccess.WRITE)
+	if f == null:
+		push_warning("Lauf konnte nicht gespeichert werden")
+		return
+	f.store_var(data)
+
+
+func has_save() -> bool:
+	return FileAccess.file_exists(SAVE_PATH) and not save_summary().is_empty()
+
+
+func _read_save() -> Dictionary:
+	if not FileAccess.file_exists(SAVE_PATH):
+		return {}
+	var f := FileAccess.open(SAVE_PATH, FileAccess.READ)
+	if f == null:
+		return {}
+	var v = f.get_var()
+	return v if v is Dictionary and int(v.get("version", 0)) == 1 else {}
+
+
+## Kurzinfo für das Hauptmenü, z. B. "Bakterie #3 · Probe 2 · 4 Proben geschafft"
+func save_summary() -> String:
+	var d := _read_save()
+	if d.is_empty() or not PartDB.ARCHETYPES.has(str(d.get("arch", ""))):
+		return ""
+	var nm: String = str((d["design"] as Dictionary).get("name", "Zelle"))
+	var cur: Dictionary = d.get("current", {})
+	return "%s · Abschnitt %d · %d Proben geschafft" % [nm, int(cur.get("segment", 0)) + 1, int(d.get("rooms_cleared", 0))]
+
+
+## Lädt den gespeicherten Lauf. Gibt die Proben am Labortisch zurück (leer bei Fehler).
+func load_run() -> Array:
+	var d := _read_save()
+	if d.is_empty():
+		return []
+	for k in SAVE_KEYS:
+		if d.has(k):
+			set(k, d[k])
+	design = CellDesign.from_dict(d["design"])
+	design.attrs = attr
+	design.bonus = bonus_stats
+	design.mark_dirty()
+	inventory = d.get("inventory", [])
+	# Teile-IDs fortsetzen, damit neue Teile nicht mit geladenen Gruppen kollidieren
+	var mx: int = int(PartDB._uid)
+	for inst in inventory:
+		mx = maxi(mx, int(inst.get("uid", 0)))
+	for p in design.parts:
+		mx = maxi(mx, maxi(int(p.get("grp", 0)), int(p["inst"].get("uid", 0))))
+	PartDB._uid = mx + 1
+	rng.seed = int(d.get("rng_seed", 0))
+	rng.state = int(d.get("rng_state", 0))
+	active = true
+	return d.get("exits", [])
+
+
+func clear_save() -> void:
+	if FileAccess.file_exists(SAVE_PATH):
+		DirAccess.remove_absolute(ProjectSettings.globalize_path(SAVE_PATH))
+
+
 func end_run(victory: bool) -> void:
 	if not active:
 		return
 	active = false
+	clear_save()
 	dna = int(round(dna * bsl_dna_mult()))
 	if not victory:
 		# Sporenkapsel: ein Teil der DNA bleibt in der Probe zurück und kann im nächsten Lauf geborgen werden.
