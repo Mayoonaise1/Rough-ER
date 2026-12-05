@@ -558,6 +558,8 @@ func _neu() -> void:
 	var st: Dictionary = Run.design.get_stats()
 	print("Schildzelle: body=%s · Panzer %.0f · Leben %.0f · Tempo %.0f %% · Spieler-Maxleben %.0f" % [Run.design.body, float(st["armor"]), float(st["hp"]), float(st["speed_pct"]), main.arena.player.max_hp])
 	await shot("schildzelle_level")
+	for id in ["mito", "mito", "sichelkiefer", "widerhakendorn", "pulsvakuole", "schubgeissel", "faltenkraftwerk", "cilia", "wall", "spore", "eye"]:
+		Run.inventory.append(PartDB.make_inst(id, Run.rng.randi() % 3))
 	main.open_editor()
 	await wait(0.6)
 	await shot("editor_schild")
@@ -565,9 +567,30 @@ func _neu() -> void:
 	main.editor._refresh()
 	await wait(0.3)
 	await shot("editor_aussehen")
+	main.editor.tab = "fusion"
+	main.editor.fusion_sel = [0, 1]
+	main.editor.show_recipes = true
+	main.editor._refresh()
+	await wait(0.3)
+	await shot("editor_fusion")
 	main.editor.tab = "inv"
 	main.editor._refresh()
 	main.editor._close()
+	await wait(0.3)
+	# Mutationsstation
+	main.open_recycler()
+	await wait(0.4)
+	var n0: int = Run.inventory.size()
+	main.recycler._toggle(0)
+	main.recycler._toggle(1)
+	main.recycler._toggle(2)
+	await wait(0.3)
+	await shot("mutation_auswahl")
+	main.recycler._mutate()
+	await wait(0.3)
+	print("Mutationsstation: Inventar %d -> %d · neu %s" % [n0, Run.inventory.size(), PartDB.inst_title(main.recycler.last)])
+	await shot("mutation_ergebnis")
+	main.recycler._close()
 	await wait(0.3)
 	# Archetypen: Editor-Look oben, Level-Look unten
 	var gl := CanvasLayer.new()

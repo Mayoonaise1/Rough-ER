@@ -375,6 +375,7 @@ func _setup_hub() -> void:
 	main.hud.toast("Brutschrank – vollständig regeneriert", Color(0.5, 1.0, 0.8))
 	_add_interactable("evo", Vector2(0, -170), "Evolutionsknoten", "Zelle umbauen & fusionieren", {}, Color(0.4, 1.0, 0.9))
 	var grow := _add_interactable("grow", Vector2(-380, -60), "Zellwachstum", "+1 Kapazität", {}, Color(0.5, 1.0, 0.4))
+	_add_interactable("recycle", Vector2(0, -330), "Mutationsstation", "3 Teile → 1 neues", {}, Color(0.85, 0.6, 1.0))
 	grow.price = 60 + Run.growth * 45
 	if Meta.has_upgrade("reroll"):
 		var rr := _add_interactable("reroll", Vector2(380, -60), "Neu würfeln", "Auslage tauschen", {}, Color(1.0, 0.7, 0.3))
@@ -385,6 +386,7 @@ func _setup_hub() -> void:
 func _setup_merchant() -> void:
 	main.hud.toast("Tauschprobe – ein Kollege bietet Teile an", Color(1.0, 0.85, 0.5))
 	Meta.add_note("merchant")
+	_add_interactable("recycle", Vector2(380, -120), "Mutationsstation", "3 Teile → 1 neues", {}, Color(0.85, 0.6, 1.0))
 	if Meta.has_upgrade("reroll"):
 		var rr := _add_interactable("reroll", Vector2(0, -200), "Neu würfeln", "Auslage tauschen", {}, Color(1.0, 0.7, 0.3))
 		rr.price = 20
@@ -702,6 +704,8 @@ func _interact(it: Interactable) -> void:
 				it.sub = ""
 				fx.ring(player.position, 120.0, Color(0.5, 2.0, 1.2), 0.6)
 			main.open_editor()
+		"recycle":
+			main.open_recycler()
 		"shop":
 			if Run.biomass < it.price:
 				main.hud.toast("Nicht genug Biomasse", Color(1.0, 0.5, 0.4))

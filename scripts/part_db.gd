@@ -554,6 +554,60 @@ func roll_part(rng: RandomNumberGenerator, diff: float, luck: float, min_r: int 
 	return make_inst(id, roll_rarity(rng, diff, luck, min_r), rng)
 
 
+# ------------------------------------------------------------------ Mutationsstation (Recycling)
+
+## Drei Teile → ein neues. Rarität: Durchschnitt, mit Chance auf eine Stufe mehr
+## (sicher bei drei gleichen Raritäten). Die Kategorie stammt meist von einem der Teile.
+func mutate_preview(parts: Array) -> Dictionary:
+	if parts.size() != 3:
+		return {"ok": false, "text": "Wähle drei Teile."}
+	var sum := 0
+	var same := true
+	for p in parts:
+		sum += int(p["rarity"])
+		same = same and int(p["rarity"]) == int(parts[0]["rarity"])
+	var base: int = int(floor(sum / 3.0))
+	var up: float = 1.0 if same else fposmod(sum / 3.0, 1.0) + 0.15
+	var hi: int = mini(4, base + 1)
+	var txt := "Ergebnis: zufälliges Teil, %s" % RARITY_NAMES[base]
+	if hi > base:
+		txt += (" → sicher %s" % RARITY_NAMES[hi]) if up >= 1.0 else (" (%d %% Chance auf %s)" % [int(minf(up, 1.0) * 100.0), RARITY_NAMES[hi]])
+	return {"ok": true, "base": base, "up": up, "text": txt}
+
+
+func mutate(parts: Array, rng: RandomNumberGenerator) -> Dictionary:
+	var pv := mutate_preview(parts)
+	if not pv["ok"]:
+		return {}
+	var r: int = int(pv["base"])
+	if rng.randf() < float(pv["up"]):
+		r = mini(4, r + 1)
+	var pool := drop_pool()
+	# 70 %: gleiche Kategorie wie eines der drei Teile
+	if rng.randf() < 0.7:
+		var cat: String = PARTS[parts[rng.randi() % 3]["id"]]["cat"]
+		var sub: Array = []
+		for id in pool:
+			if PARTS[id]["cat"] == cat:
+				sub.append(id)
+		if not sub.is_empty():
+			pool = sub
+	# nicht einfach eines der Eingangsteile zurückgeben
+	var ids: Array = []
+	for p in parts:
+		ids.append(p["id"])
+	var fresh: Array = []
+	for pid in pool:
+		if not ids.has(pid):
+			fresh.append(pid)
+	if fresh.is_empty():
+		fresh = drop_pool().filter(func(x): return not ids.has(x))
+	if not fresh.is_empty():
+		pool = fresh
+	var id: String = pool[rng.randi() % pool.size()]
+	return make_inst(id, r, rng)
+
+
 # ------------------------------------------------------------------ Fusion
 
 func recipe_key(a: String, b: String) -> String:

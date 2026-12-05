@@ -16,6 +16,8 @@ var rot_offset := 0
 var symmetry := true
 var tab := "inv"
 var fusion_sel: Array = []
+var hover_inv := -1  # Inventar-Kachel unter der Maus (zeigt Details im Infofeld)
+var show_recipes := false
 var hover_hex := Vector2i(999, 999)
 var preview_links: Array = []
 var t := 0.0
@@ -72,6 +74,8 @@ func _build_ui() -> void:
 	title.add_theme_color_override("font_color", Color(0.45, 1.0, 0.9))
 	vb.add_child(title)
 	cap_label = Label.new()
+	cap_label.tooltip_text = str(Run.arch_def().get("edit", ""))
+	cap_label.mouse_filter = Control.MOUSE_FILTER_PASS
 	cap_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	cap_label.custom_minimum_size = Vector2(PANEL_W - 40.0, 0)
 	vb.add_child(cap_label)
@@ -105,6 +109,7 @@ func _build_ui() -> void:
 
 	vb.add_child(HSeparator.new())
 	stats_label = RichTextLabel.new()
+	stats_label.add_theme_font_size_override("normal_font_size", 14)
 	stats_label.bbcode_enabled = true
 	stats_label.fit_content = true
 	stats_label.scroll_active = false
@@ -152,21 +157,26 @@ func _cap_text() -> String:
 	return "%s · Teile: %d / %d · Biomasse: %d · Symmetrie: %s" % [Run.arch_def()["name"], design.count_parts(), Run.capacity(), Run.biomass, sym]
 
 
-func _inv_button(i: int, pressed: bool, cb: Callable) -> Button:
-	var inst: Dictionary = Run.inventory[i]
-	var b := Button.new()
-	b.text = PartDB.inst_title(inst)
-	b.alignment = HORIZONTAL_ALIGNMENT_LEFT
-	b.toggle_mode = true
-	b.button_pressed = pressed
-	var rc := PartDB.rarity_color(int(inst["rarity"]))
-	b.add_theme_color_override("font_color", rc)
-	b.add_theme_color_override("font_pressed_color", rc.lightened(0.4))
-	b.add_theme_color_override("font_hover_color", rc.lightened(0.25))
-	b.tooltip_text = PartDB.inst_plain(inst)
-	b.pressed.connect(cb.bind(i))
-	list_box.add_child(b)
-	return b
+## Inventar als Kachelraster: Grafik und Name, Details im Infofeld beim Überfahren
+func _inv_grid(sel: Array, cb: Callable) -> void:
+	var grid := GridContainer.new()
+	grid.columns = 3
+	grid.add_theme_constant_override("h_separation", 6)
+	grid.add_theme_constant_override("v_separation", 6)
+	list_box.add_child(grid)
+	for i in Run.inventory.size():
+		var tile := PartTile.new().setup(Run.inventory[i])
+		tile.tooltip_text = ""
+		tile.button_pressed = sel.has(i)
+		tile.pressed.connect(cb.bind(i))
+		tile.mouse_entered.connect(func():
+			hover_inv = i
+			_update_info())
+		tile.mouse_exited.connect(func():
+			if hover_inv == i:
+				hover_inv = -1
+				_update_info())
+		grid.add_child(tile)
 
 
 func _hint(text: String, col: Color = Color(0.7, 0.8, 0.9)) -> void:
@@ -179,14 +189,8 @@ func _hint(text: String, col: Color = Color(0.7, 0.8, 0.9)) -> void:
 
 func _build_inventory() -> void:
 	if Run.inventory.is_empty():
-		_hint("Keine Teile im Inventar.\nSammle Teile im Kampf, besiege Elite-Gegner und Bosse oder kaufe sie im Brutschrank.")
-	for i in Run.inventory.size():
-		_inv_button(i, i == selected, _on_inv_pressed)
-	_hint("\n" + str(Run.arch_def()["edit"]), Color(0.8, 0.65, 1.0))
-	var keys := "LMT: platzieren / Teil aufnehmen\nRMT: Teil entfernen\nR oder Mausrad: drehen\n"
-	if design.rule() != "radial":
-		keys += "S: Symmetrie an/aus\n"
-	_hint(keys + "Pfeile: blau = Schubrichtung, rot = Angriffsrichtung", Color(0.55, 0.65, 0.75))
+		_hint("Inventar leer – Teile gibt es im Kampf, von Elite-Gegnern, Bossen und im Brutschrank.")
+	_inv_grid([selected], _on_inv_pressed)
 
 
 func _on_inv_pressed(i: int) -> void:
@@ -196,9 +200,7 @@ func _on_inv_pressed(i: int) -> void:
 
 
 func _build_fusion() -> void:
-	_hint("Wähle zwei Teile aus dem Inventar.\n• Zwei gleiche Teile gleicher Rarität → eine Stufe höher\n• Bestimmte Paare → neues Evolutionsteil")
-	for i in Run.inventory.size():
-		_inv_button(i, fusion_sel.has(i), _on_fusion_pressed)
+	_hint("Zwei Teile wählen: zwei gleiche → eine Stufe höher, passende Paare → Evolutionsteil.")
 	if fusion_sel.size() == 2:
 		var a: Dictionary = Run.inventory[fusion_sel[0]]
 		var b: Dictionary = Run.inventory[fusion_sel[1]]
@@ -210,19 +212,31 @@ func _build_fusion() -> void:
 			fb.custom_minimum_size = Vector2(0, 40)
 			fb.pressed.connect(_do_fusion)
 			list_box.add_child(fb)
-	var txt := "\nEvolutionsrezepte:"
+	_inv_grid(fusion_sel, _on_fusion_pressed)
+	# Rezepte nur auf Wunsch aufklappen
+	var rb := Button.new()
+	rb.text = ("▾ " if show_recipes else "▸ ") + "Evolutionsrezepte"
+	rb.flat = true
+	rb.alignment = HORIZONTAL_ALIGNMENT_LEFT
+	rb.pressed.connect(func():
+		show_recipes = not show_recipes
+		_refresh())
+	list_box.add_child(rb)
+	if not show_recipes:
+		return
+	var txt := ""
 	for key in PartDB.RECIPES:
 		var ab: PackedStringArray = str(key).split("|")
 		var res: String = PartDB.RECIPES[key]
 		if not PartDB.part_fits_arch(res, Run.arch):
 			continue
 		if Meta.has_upgrade("recipes"):
-			txt += "\n• %s + %s → %s" % [PartDB.PARTS[ab[0]]["name"], PartDB.PARTS[ab[1]]["name"], PartDB.PARTS[res]["name"]]
+			txt += "• %s + %s → %s\n" % [PartDB.PARTS[ab[0]]["name"], PartDB.PARTS[ab[1]]["name"], PartDB.PARTS[res]["name"]]
 		else:
-			txt += "\n• ??? + ??? → ???"
+			txt += "• ??? + ??? → ???\n"
 	if not Meta.has_upgrade("recipes"):
-		txt += "\n(Im Laborjournal freischalten)"
-	_hint(txt, Color(0.6, 0.7, 0.85))
+		txt += "(Im Laborjournal freischalten)"
+	_hint(txt.strip_edges(), Color(0.6, 0.7, 0.85))
 
 
 func _on_fusion_pressed(i: int) -> void:
@@ -310,7 +324,9 @@ func _build_look() -> void:
 func _update_info() -> void:
 	var txt := ""
 	preview_links = []
-	if selected >= 0 and selected < Run.inventory.size():
+	if hover_inv >= 0 and hover_inv < Run.inventory.size() and hover_inv != selected:
+		txt = PartDB.inst_rich(Run.inventory[hover_inv])
+	elif selected >= 0 and selected < Run.inventory.size():
 		txt = PartDB.inst_rich(Run.inventory[selected])
 		if _in_grid(hover_hex) and design.can_place_group(hover_hex):
 			var tmp := design.copy()
@@ -331,7 +347,7 @@ func _update_info() -> void:
 		if idx >= 0:
 			txt = PartDB.inst_rich(design.parts[idx]["inst"]) + _link_info(idx)
 		else:
-			txt = "[color=#8899aa]Fahre über ein Teil oder wähle eines im Inventar.[/color]"
+			txt = "[color=#8899aa]Fahre über ein Teil oder eine Kachel, um Details zu sehen.[/color]"
 	info_label.text = txt
 
 
@@ -388,12 +404,12 @@ func _stats_text() -> String:
 	var back := design.speed_in_dir(Vector2.LEFT)
 	var side := (design.speed_in_dir(Vector2.UP) + design.speed_in_dir(Vector2.DOWN)) * 0.5
 	var hp: float = float(s["hp"]) + Run.hp_bonus()
-	var txt := "[b]Deine Zelle[/b]  [color=#88ffcc]Mitose %d · Angriff %d · Stoffwechsel %d · Membran %d[/color]\n" % [Run.mito_level, int(Run.attr["atk"]), int(Run.attr["met"]), int(Run.attr["mem"])]
+	var txt := "[color=#88ffcc]Mitose %d · Angriff %d · Stoffwechsel %d · Membran %d[/color]" % [Run.mito_level, int(Run.attr["atk"]), int(Run.attr["met"]), int(Run.attr["mem"])]
 	if CellDesign.BODIES.has(design.body):
-		txt += "[color=#c8a8ff]%s: %s[/color]\n" % [CellDesign.BODIES[design.body]["name"], CellDesign.body_stats_text(design.body)]
-	txt += "Leben %d · Panzerung %d · Ausweichen %d%%\n" % [int(hp), int(s["armor"]), int(s["dodge"])]
-	txt += "Energie %d (+%.1f/s) · Regeneration %.1f/s\n" % [int(s["energy"]), float(s["energy_regen"]), float(s["regen"])]
-	txt += "Tempo vorn %d · hinten %d · seitlich %d · Drehen %.1f\n" % [int(fwd), int(back), int(side), design.turn_rate()]
+		txt += "  [color=#c8a8ff]%s[/color]" % CellDesign.BODIES[design.body]["name"]
+	txt += "\n"
+	txt += "♥ %d · Panzer %d · Ausweichen %d%% · Regen %.1f/s\n" % [int(hp), int(s["armor"]), int(s["dodge"]), float(s["regen"])]
+	txt += "Energie %d (+%.1f/s) · Tempo %d/%d/%d · Drehen %.1f\n" % [int(s["energy"]), float(s["energy_regen"]), int(fwd), int(side), int(back), design.turn_rate()]
 	txt += "Schaden +%d%% · Angriffstempo +%d%% · Krit %d%%\n" % [int(s["dmg_pct"]), int(s["rate_pct"]), int(s["crit"])]
 	var extras: Array = []
 	for k in ["lifesteal", "thorns", "reflect", "kill_heal", "explode_kill", "minion_kill", "proj_bonus", "pierce_bonus", "poison_pct"]:
@@ -626,10 +642,14 @@ func _draw() -> void:
 	var lbl := "▲ VORNE (zeigt im Spiel zur Maus)"
 	draw_string(font, top - Vector2(font.get_string_size(lbl, HORIZONTAL_ALIGNMENT_LEFT, -1, 16).x * 0.5, 0), lbl, HORIZONTAL_ALIGNMENT_LEFT, -1, 16, Color(0.6, 1.0, 0.9))
 	_draw_speed_chart(Vector2(150, size.y - 150), 105.0)
+	# Bedienung in einer Zeile unter dem Raster statt als Textblock im Panel
+	var keys := "LMT setzen/aufnehmen · RMT entfernen · R/Mausrad drehen" + ("" if design.rule() == "radial" else " · S Symmetrie") + " · Pfeile: blau Schub, rot Angriff"
+	var kw: float = font.get_string_size(keys, HORIZONTAL_ALIGNMENT_LEFT, -1, 13).x
+	draw_string(font, Vector2(grid_center.x - kw * 0.5, size.y - 38), keys, HORIZONTAL_ALIGNMENT_LEFT, -1, 13, Color(0.55, 0.65, 0.75))
 	if message_t > 0.0:
 		var a: float = minf(1.0, message_t)
 		var w: float = font.get_string_size(message, HORIZONTAL_ALIGNMENT_LEFT, -1, 20).x
-		draw_string(font, Vector2(grid_center.x - w * 0.5, size.y - 40), message, HORIZONTAL_ALIGNMENT_LEFT, -1, 20, Color(1.0, 0.9, 0.5, a))
+		draw_string(font, Vector2(grid_center.x - w * 0.5, size.y - 66), message, HORIZONTAL_ALIGNMENT_LEFT, -1, 20, Color(1.0, 0.9, 0.5, a))
 
 
 func _find_inv_except(id: String, skip: int) -> int:

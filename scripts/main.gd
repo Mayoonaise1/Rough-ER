@@ -7,6 +7,7 @@ var ui_head_font: Font = null
 var hud: Hud
 var arena: Arena = null
 var editor: CellEditor = null
+var recycler: Recycler = null
 var backdrop: Node2D = null
 var backdrop_cam: Camera2D = null
 var pause_box: Control = null
@@ -208,7 +209,7 @@ func _unhandled_input(event: InputEvent) -> void:
 			_pick_mitosis(k)
 			get_viewport().set_input_as_handled()
 		return
-	if event.is_action_pressed("pause") and arena != null and editor == null and mitosis_box == null and not arena.ended and not transitioning:
+	if event.is_action_pressed("pause") and arena != null and editor == null and recycler == null and mitosis_box == null and not arena.ended and not transitioning:
 		if pause_box == null:
 			_show_pause()
 		else:
@@ -857,6 +858,23 @@ func open_editor() -> void:
 	editor.theme = ui_theme
 	ui_layer.add_child(editor)
 	editor.setup(self, _on_editor_closed)
+
+
+func open_recycler() -> void:
+	if editor != null or recycler != null:
+		return
+	get_tree().paused = true
+	recycler = Recycler.new()
+	recycler.theme = ui_theme
+	ui_layer.add_child(recycler)
+	recycler.setup(_on_recycler_closed)
+
+
+func _on_recycler_closed() -> void:
+	if recycler != null:
+		recycler.queue_free()
+	recycler = null
+	get_tree().paused = false
 
 
 func _on_editor_closed() -> void:
