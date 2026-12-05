@@ -1,7 +1,7 @@
 # Rough-ER
 
 **Ein schnelles, forderndes Zell-Roguelike der Evolution.**
-Inspiriert von *Pathogenic*, *Spore* und *Thrive*, aufgebaut wie *Dead Cells* und *Ember Knights*: Du steuerst eine Zelle, baust sie im Editor aus und suchst dir deinen Weg durch die Welt. Mit genug Teilen und Fusionen entstehen Builds, die das Spiel „brechen“ können.
+Inspiriert von *Pathogenic*, *Spore* und *Thrive*, aufgebaut wie *Dead Cells* und *Ember Knights*: Du steuerst eine Zelle, baust sie im Editor aus und suchst dir deinen Weg durch die Welt. 
 
 Engine: **Godot 4.7** (GDScript), Ziel: **Windows-Anwendung (.exe)**.
 
