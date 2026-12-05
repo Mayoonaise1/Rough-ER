@@ -298,24 +298,6 @@ func _build_look() -> void:
 	list_box.add_child(sl)
 	if design.rule() == "radial":
 		return
-	_hint("Zellform:")
-	var bgrid := GridContainer.new()
-	bgrid.columns = 2
-	list_box.add_child(bgrid)
-	for bid in ["", "pfeil", "schild", "knospe"]:
-		var bb := Button.new()
-		bb.text = "Grundform" if bid == "" else str(CellDesign.BODIES[bid]["name"])
-		bb.toggle_mode = true
-		bb.button_pressed = design.body == bid
-		bb.tooltip_text = "Umriss nach den Bauteilen, ohne Zusatzwerte." if bid == "" else str(CellDesign.BODIES[bid]["desc"])
-		bb.custom_minimum_size = Vector2(0, 32)
-		bb.pressed.connect(func():
-			design.body = bid
-			design.mark_dirty()
-			_refresh())
-		bgrid.add_child(bb)
-	if design.body != "":
-		_hint(str(CellDesign.BODIES[design.body]["desc"]))
 	var cb := CheckBox.new()
 	cb.text = "Spiegelsymmetrie beim Platzieren"
 	cb.button_pressed = symmetry
@@ -407,6 +389,8 @@ func _stats_text() -> String:
 	var side := (design.speed_in_dir(Vector2.UP) + design.speed_in_dir(Vector2.DOWN)) * 0.5
 	var hp: float = float(s["hp"]) + Run.hp_bonus()
 	var txt := "[b]Deine Zelle[/b]  [color=#88ffcc]Mitose %d · Angriff %d · Stoffwechsel %d · Membran %d[/color]\n" % [Run.mito_level, int(Run.attr["atk"]), int(Run.attr["met"]), int(Run.attr["mem"])]
+	if CellDesign.BODIES.has(design.body):
+		txt += "[color=#c8a8ff]%s: %s[/color]\n" % [CellDesign.BODIES[design.body]["name"], CellDesign.body_stats_text(design.body)]
 	txt += "Leben %d · Panzerung %d · Ausweichen %d%%\n" % [int(hp), int(s["armor"]), int(s["dodge"])]
 	txt += "Energie %d (+%.1f/s) · Regeneration %.1f/s\n" % [int(s["energy"]), float(s["energy_regen"]), float(s["regen"])]
 	txt += "Tempo vorn %d · hinten %d · seitlich %d · Drehen %.1f\n" % [int(fwd), int(back), int(side), design.turn_rate()]

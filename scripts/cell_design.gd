@@ -531,13 +531,30 @@ func _compute_outline() -> void:
 
 ## Zellformen aus dem Designpaket: formen den Umriss um die Bauteile herum (nie enger als die Teile).
 const BODIES := {
-	"pfeil": {"name": "Pfeilzelle", "desc": "Schmal mit einer Spitze vorn und Heckkerbe: schneller und wendiger.",
-		"stats": {"speed_pct": 8.0, "turn": 0.5}},
-	"schild": {"name": "Schildzelle", "desc": "Breiter Schild mit geraden Flanken und Rückenzacken: mehr Panzerung, etwas träger.",
-		"stats": {"armor": 3.0, "speed_pct": -5.0}},
-	"knospe": {"name": "Knospenzelle", "desc": "Drei Lappen um einen Kern, zwei Knospen am Heck: regeneriert und weicht besser aus.",
-		"stats": {"regen": 0.8, "dodge": 3.0}},
+	"pfeil": {"name": "Pfeilzelle", "desc": "Schmal, eine Spitze vorn: schnell und wendig, aber zerbrechlich.",
+		"stats": {"speed_pct": 14.0, "turn": 1.0, "crit": 5.0, "hp": -15.0}},
+	"schild": {"name": "Schildzelle", "desc": "Breiter Schild mit Rückenzacken: zäh und gepanzert, aber träge.",
+		"stats": {"armor": 5.0, "hp": 30.0, "thorns": 4.0, "speed_pct": -10.0, "turn": -0.4}},
+	"knospe": {"name": "Knospenzelle", "desc": "Drei Lappen um einen Kern: regeneriert, weicht aus und sammelt weiter.",
+		"stats": {"regen": 1.5, "dodge": 7.0, "pickup": 40.0, "dmg_pct": -8.0}},
 }
+
+
+## Kurzfassung der Zellform-Werte, z. B. "Tempo +14 % · Drehen +1.0 · Leben −15"
+static func body_stats_text(id: String) -> String:
+	if not BODIES.has(id):
+		return "keine Zusatzwerte"
+	var out: Array = []
+	var bs: Dictionary = BODIES[id]["stats"]
+	for k in bs:
+		var v: float = float(bs[k])
+		var nm: String = str(PartDB.STAT_NAMES.get(k, k))
+		var num: String = ("+" if v > 0 else "−") + (str(int(absf(v))) if absf(v) >= 1.0 else "%.1f" % absf(v))
+		if nm.begins_with("% "):
+			out.append("%s %s %%" % [nm.substr(2), num])
+		else:
+			out.append("%s %s" % [nm, num])
+	return " · ".join(out)
 
 
 static func _bump(a: float, c: float, w: float) -> float:
@@ -631,6 +648,12 @@ func outline(t: float) -> PackedVector2Array:
 			"capsid":
 				var x: float = fposmod(a, PI / 3.0) - PI / 6.0
 				r = capsid_r() * cos(PI / 6.0) / cos(x) + sin(t * 3.0) * 0.4
+			"phage":
+				# langgestreckter, spitzer Kopf (Doppelpyramide) statt rundem Kapsid
+				var x2: float = fposmod(a, PI / 3.0) - PI / 6.0
+				var rh: float = extent() * 0.98 * cos(PI / 6.0) / cos(x2)
+				pts.append(Vector2(cos(a) * rh * 1.32, sin(a) * rh * 0.86) * (1.0 + sin(t * 2.0) * 0.01))
+				continue
 			"blob":
 				r += (sin(a * 2.0 + t * 1.1) * 3.5 + sin(a * 3.0 - t * 1.7) * 2.5 + sin(a * 5.0 + t * 2.3) * 1.2) * wobble
 			_:

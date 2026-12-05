@@ -3,6 +3,7 @@ extends Control
 ## Zeigt eine Zelle als animierte Vorschau (Startauswahl, Kryo-Archiv, Endbildschirm).
 
 var design: CellDesign
+var horizontal := false  # quer liegend und größer (Zellform-Wahl)
 var t := 0.0
 
 
@@ -21,6 +22,10 @@ func _draw() -> void:
 		return
 	var ext: float = design.extent() + CellDesign.HEX * 2.6
 	var sc: float = minf(size.x, size.y) * 0.5 / ext
-	draw_set_transform(size * 0.5, -PI / 2.0 + sin(t * 0.6) * 0.15, Vector2(sc, sc))
+	var rot: float = -PI / 2.0 + sin(t * 0.6) * 0.15
+	if horizontal:
+		sc = minf(size.x * 0.5 / ext, size.y * 0.5 / (ext * 0.62))
+		rot = sin(t * 0.6) * 0.06
+	draw_set_transform(size * 0.5, rot, Vector2(sc, sc))
 	PartDraw.draw_cell(self, design, t, {"shadow": Vector2(5, -7)})
 	draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)

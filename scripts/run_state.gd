@@ -77,7 +77,7 @@ static func best_heirloom(design_dict: Dictionary, arch_id: String) -> Dictionar
 	return best
 
 
-func new_run(arch_id: String, p_bsl: int = 1, ancestor = null) -> void:
+func new_run(arch_id: String, p_bsl: int = 1, ancestor = null, p_body: String = "") -> void:
 	rng.randomize()
 	bsl = clampi(p_bsl, 1, Meta.bsl_max())
 	dmg_log = {"contact": 0.0, "proj": 0.0, "poison": 0.0, "area": 0.0}
@@ -86,6 +86,7 @@ func new_run(arch_id: String, p_bsl: int = 1, ancestor = null) -> void:
 	var a: Dictionary = PartDB.ARCHETYPES[arch_id]
 	var rar := 1 if Meta.has_upgrade("start_rarity") else 0
 	design = build_start_design(arch_id, rar, rng)
+	design.body = p_body if CellDesign.BODIES.has(p_body) else ""
 	design.cell_name = "%s #%d" % [a["name"], int(Meta.data["runs"]) + 1]
 	inventory = []
 	if Meta.has_upgrade("start_part"):
@@ -386,6 +387,33 @@ func difficulty(info: Dictionary) -> float:
 	return d
 
 
+## Legt beim Erzeugen der Probe fest, wer darin wartet (Champion, Medikament oder Biom-Boss),
+## damit die Vorschau am Labortisch und der Kampf denselben Boss zeigen.
+func pick_boss(info: Dictionary) -> Dictionary:
+	info["boss_pick"] = true
+	var chance: float = 0.5 if info["biome"] == "kern" else 0.2
+	if rng.randf() < chance:
+		var champ = Meta.pick_champion(rng)
+		if champ != null:
+			info["champ"] = champ
+			return info
+	if rng.randf() < 0.4:
+		info["drug"] = PartDB.DRUG_BOSSES[rng.randi() % PartDB.DRUG_BOSSES.size()]
+	return info
+
+
+## Bauplan des Bosses einer Probe (für Vorschau und Kampf)
+func boss_design(info: Dictionary, diff: float, p_rng: RandomNumberGenerator) -> CellDesign:
+	if info.get("champ") != null:
+		return CellDesign.from_dict(info["champ"]["design"])
+	var drug := str(info.get("drug", ""))
+	if PartDB.DRUG_DEFS.has(drug):
+		return PartDB.gen_handmade_boss(drug, diff, p_rng)
+	if PartDB.BOSS_DEFS.has(info["biome"]):
+		return PartDB.gen_handmade_boss(info["biome"], diff, p_rng)
+	return PartDB.gen_boss_design(info["biome"], diff, p_rng)
+
+
 func exits_after(info: Dictionary) -> Array:
 	var typ: String = info["type"]
 	var seg := int(info["segment"])
@@ -401,7 +429,7 @@ func exits_after(info: Dictionary) -> Array:
 			out.append({"type": "combat", "biome": b, "segment": seg + 1, "room_index": 0})
 		return out
 	if ri >= rooms_in_seg(seg) - 1:
-		return [{"type": "boss", "biome": info["biome"], "segment": seg, "room_index": ri + 1}]
+		return [pick_boss({"type": "boss", "biome": info["biome"], "segment": seg, "room_index": ri + 1})]
 	var pool := ["combat", "elite", "treasure", "mutagen", "combat"]
 	if ri >= 1 and rng.randf() < 0.35:
 		pool.append("merchant")

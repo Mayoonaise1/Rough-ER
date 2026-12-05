@@ -337,7 +337,7 @@ func show_main_menu() -> void:
 	_show_backdrop("ursuppe")
 	var root := _root()
 	var vb := _center_panel(root, 560.0)
-	_label(vb, "ROUGH-ER", 72, Color(0.45, 1.0, 0.9))
+	_label(vb, "ROUGH:ER", 72, Color(0.45, 1.0, 0.9))
 	_label(vb, "Ein Zell-Roguelike der Evolution", 20, Color(0.7, 0.85, 1.0))
 	var d: Dictionary = Meta.data
 	_label(vb, "DNA: %d   ·   Läufe: %d   ·   Siege: %d" % [Meta.dna(), int(d["runs"]), int(d["wins"])], 17, Color(0.6, 0.85, 1.0))
@@ -431,7 +431,55 @@ func _arch_card(parent: Control, aid: String, a: Dictionary) -> void:
 	mech.custom_minimum_size = Vector2(330, 0)
 	var ed := _label(vb, "Editor: " + str(a["edit"]), 13, Color(0.8, 0.7, 1.0))
 	ed.custom_minimum_size = Vector2(330, 0)
-	_btn(vb, "Wählen", start_run.bind(aid))
+	_btn(vb, "Wählen", _after_arch.bind(aid))
+
+
+## Zellform-Wahl nach dem Archetyp (nur für Zellen mit freier Membran; Kapsid-Zellen starten direkt)
+func _after_arch(aid: String) -> void:
+	if str(PartDB.ARCHETYPES[aid].get("style", "")) in ["capsid", "phage"]:
+		start_run(aid)
+		return
+	show_body_select(aid)
+
+
+func show_body_select(aid: String) -> void:
+	_clear_ui()
+	var root := _root()
+	var cc := CenterContainer.new()
+	cc.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	root.add_child(cc)
+	var outer := VBoxContainer.new()
+	outer.add_theme_constant_override("separation", 14)
+	cc.add_child(outer)
+	var a: Dictionary = PartDB.ARCHETYPES[aid]
+	_label(outer, "Wähle die Zellform deiner %s" % a["name"], 32, Color(0.45, 1.0, 0.9))
+	_label(outer, "Die Form bleibt den ganzen Lauf über bestehen.", 15, Color(0.75, 0.85, 0.95))
+	var hb := HBoxContainer.new()
+	hb.add_theme_constant_override("separation", 16)
+	outer.add_child(hb)
+	for bid in ["", "pfeil", "schild", "knospe"]:
+		var panel := PanelContainer.new()
+		panel.custom_minimum_size = Vector2(290, 0)
+		hb.add_child(panel)
+		var vb := VBoxContainer.new()
+		vb.add_theme_constant_override("separation", 6)
+		panel.add_child(vb)
+		var pv := CellPreview.new()
+		pv.custom_minimum_size = Vector2(270, 170)
+		pv.horizontal = true
+		var d := Run.build_start_design(aid, 0, RandomNumberGenerator.new())
+		d.body = bid
+		d.mark_dirty()
+		pv.design = d
+		vb.add_child(pv)
+		_label(vb, "Grundform" if bid == "" else str(CellDesign.BODIES[bid]["name"]), 24, a["color"])
+		var ds := _label(vb, "Umriss folgt den Bauteilen." if bid == "" else str(CellDesign.BODIES[bid]["desc"]), 14, Color(0.75, 0.85, 0.95))
+		ds.custom_minimum_size = Vector2(270, 0)
+		var st := _label(vb, CellDesign.body_stats_text(bid), 14, Color(0.65, 0.95, 0.8))
+		st.custom_minimum_size = Vector2(270, 0)
+		_btn(vb, "Wählen", start_run.bind(aid, bid))
+	var back := _btn(outer, "Zurück", show_start_select)
+	back.custom_minimum_size = Vector2(200, 44)
 
 
 func _locked_card(parent: Control, a: Dictionary, aid: String = "") -> void:
@@ -628,8 +676,8 @@ func show_archive() -> void:
 
 # ------------------------------------------------------------------ Lauf
 
-func start_run(sid: String) -> void:
-	Run.new_run(sid, chosen_bsl)
+func start_run(sid: String, body: String = "") -> void:
+	Run.new_run(sid, chosen_bsl, null, body)
 	Meta.add_note("start")
 	_clear_ui()
 	_remove_backdrop()

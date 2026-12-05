@@ -44,7 +44,8 @@ func _make_dish(info: Dictionary, i: int) -> Dictionary:
 		"treasure", "mutagen", "merchant":
 			n_small = 2
 		"boss":
-			previews.append({"d": PartDB.gen_boss_design(biome_id, diff, rng), "p": Vector2.ZERO, "s": 0.75, "rot": rng.randf() * TAU})
+			var bd: CellDesign = Run.boss_design(info, diff, rng)
+			previews.append({"d": bd, "p": Vector2.ZERO, "s": 0.42 if bd.drug != "" else 0.75, "rot": rng.randf() * TAU})
 	for k in n_small:
 		var pos := Vector2.from_angle(rng.randf() * TAU) * rng.randf_range(30.0, DISH_R * 0.5)
 		previews.append({"d": PartDB.gen_enemy_design(biome_id, diff, rng), "p": pos, "s": 0.6, "rot": rng.randf() * TAU})
@@ -67,7 +68,12 @@ func _make_dish(info: Dictionary, i: int) -> Dictionary:
 		label_col = Color(0.95, 0.88, 0.6)
 	if typ == "boss":
 		title = "AUFFÄLLIG! " + title
-		line3 = "%s · %s" % [b["boss"], Arena.TYPE_SUBS[typ]]
+		var bname: String = b["boss"]
+		if info.get("champ") != null:
+			bname = "Champion: " + str(info["champ"]["design"].get("name", "?"))
+		elif PartDB.DRUG_DEFS.has(str(info.get("drug", ""))):
+			bname = "Medikament: " + str(PartDB.DRUG_DEFS[info["drug"]]["name"])
+		line3 = "%s · %s" % [bname, Arena.TYPE_SUBS[typ]]
 		label_col = Color(1.0, 0.72, 0.68)
 	elif typ == "hub":
 		title = "Brutschrank"

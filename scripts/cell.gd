@@ -1224,7 +1224,7 @@ func _draw() -> void:
 	if windup > 0.0:
 		_draw_telegraph(ls)
 	var opts := {"shadow": Vector2(7, 11).rotated(-rotation) * ls, "flash": flash, "anims": anims,
-		"charge": 1.0 - clampf(dash_cd / maxf(dash_cd_max, 0.01), 0.0, 1.0)}
+		"charge": 1.0 - clampf(dash_cd / maxf(dash_cd_max, 0.01), 0.0, 1.0), "organic": true}
 	if infect_owner != null and is_instance_valid(infect_owner):
 		opts["tint"] = Color(0.8, 0.35, 1.0)
 	elif poison_t > 0.0:

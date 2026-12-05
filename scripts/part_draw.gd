@@ -382,6 +382,70 @@ static func _atlas_part(ci: CanvasItem, shape: String, p: Vector2, d: Vector2, c
 			ci.draw_circle(p, R * 0.6, glow(Color("e7fff6"), 1.4 + anim))
 
 
+## Phagenkopf: dichte Dreiecksfacetten, Kragen vorn, aufgewickelte DNA im Inneren
+static func _phage_head(ci: CanvasItem, pts: PackedVector2Array, col: Color, t: float) -> void:
+	var n := pts.size()
+	var verts: Array = []
+	for k in 6:
+		verts.append(pts[int(round(k * n / 6.0)) % n])
+	var lc := Color(col.r * 1.5, col.g * 1.5, col.b * 1.5, 0.35)
+	var inner: Array = []
+	for k in 6:
+		inner.append(((verts[k] as Vector2) + (verts[(k + 1) % 6] as Vector2)) * 0.5 * 0.55)
+	for k in 6:
+		ci.draw_line(verts[k], inner[k], lc, 1.0, true)
+		ci.draw_line(verts[(k + 1) % 6], inner[k], lc, 1.0, true)
+		ci.draw_line(inner[k], inner[(k + 1) % 6], lc, 1.0, true)
+	ci.draw_line(verts[0], verts[3], Color(lc.r, lc.g, lc.b, 0.2), 1.0, true)
+	# DNA: Doppelstrang in Bernstein, langsam drehend
+	var hx: float = (verts[0] as Vector2).x
+	var hy: float = absf((verts[1] as Vector2).y)
+	var dna := Color(1.5, 1.05, 0.45, 0.7)
+	for strand in 2:
+		var line := PackedVector2Array()
+		for i in 25:
+			var u: float = i / 24.0
+			var x: float = lerpf(-hx * 0.55, hx * 0.45, u)
+			line.append(Vector2(x, sin(u * TAU * 2.5 + t * 1.6 + strand * PI) * hy * 0.32))
+		ci.draw_polyline(line, dna, 1.4, true)
+	for i in 10:
+		var u: float = (i + 0.5) / 10.0
+		var x: float = lerpf(-hx * 0.55, hx * 0.45, u)
+		var y: float = sin(u * TAU * 2.5 + t * 1.6) * hy * 0.32
+		ci.draw_line(Vector2(x, y), Vector2(x, -y), Color(dna.r, dna.g, dna.b, 0.3), 1.0, true)
+	# Kragen vorn, an dem das Schwanzrohr ansetzt
+	var cx: float = hx * 0.78
+	ci.draw_line(Vector2(cx, -hy * 0.42), Vector2(cx, hy * 0.42), Color(col.r * 1.8, col.g * 1.8, col.b * 1.8, 0.8), 2.4, true)
+	ci.draw_line(Vector2(cx - 3.0, -hy * 0.32), Vector2(cx - 3.0, hy * 0.32), Color(col.r * 1.4, col.g * 1.4, col.b * 1.4, 0.5), 1.2, true)
+
+
+static func _tone(c: Color, cell: Color, k: float) -> Color:
+	return c.lerp(cell, k)
+
+
+## Organelle im Level-Look: weicher Leuchtfleck statt hartem Symbol, Form nur angedeutet
+static func _organic_organelle(ci: CanvasItem, def: Dictionary, pos: Vector2, d: Vector2, pc: Color, col: Color, t: float, s: float, an: float, i: int) -> void:
+	var pulse: float = 0.85 + 0.15 * sin(t * 2.0 + i * 1.7)
+	if def["cat"] == "core":
+		Vis.blob(ci, pos, s * 1.9, Color(col.r * 0.5, col.g * 0.55, col.b * 0.6, 0.55))
+		ci.draw_circle(pos, s * 0.78, Color(col.r * 0.55, col.g * 0.6, col.b * 0.62, 0.55))
+		ci.draw_arc(pos, s * 0.78, 0, TAU, 32, Color(col.r * 1.3, col.g * 1.3, col.b * 1.3, 0.35), 1.5, true)
+		Vis.blob(ci, pos + Vector2(s * 0.12, s * 0.08), s * 0.7, Color(1.4, 1.5, 1.1, 0.5 * pulse))
+		ci.draw_circle(pos + Vector2(s * 0.12, s * 0.08), s * 0.16, Color(1.6, 1.7, 1.3, 0.9))
+		return
+	var oc := _tone(pc, col, 0.45)
+	if def["shape"] == "faltenkraftwerk" or def["cat"] == "weapon":
+		# Ladeanzeige und Waffenorgane bleiben lesbar
+		draw_part(ci, def["shape"], pos, d, oc, t, s, an)
+		return
+	var ang: float = d.angle() + sin(t * 0.7 + i) * 0.2
+	var elong: float = 1.6 if def["shape"] in ["mito", "chloro", "golgi", "secretor", "symbiont"] else 1.0
+	var fire: float = 1.0 + an * 0.8
+	Vis.blob_ellipse(ci, pos, s * 0.95 * elong, s * 0.95, Color(oc.r, oc.g, oc.b, 0.45 * pulse))
+	ci.draw_colored_polygon(ellipse(pos, s * 0.36 * elong, s * 0.3, ang, 14), Color(oc.r * 0.9, oc.g * 0.9, oc.b * 0.9, 0.35))
+	Vis.blob(ci, pos, s * 0.45, Color(oc.r * 1.8 * fire, oc.g * 1.8 * fire, oc.b * 1.8 * fire, 0.55 * pulse))
+
+
 static func is_appendage(cat: String, shape: String) -> bool:
 	if cat == "move" or cat == "weapon":
 		return not (shape in ["acid", "magma", "electro", "cryo", "pulsvakuole"])
@@ -411,6 +475,8 @@ static func draw_cell(ci: CanvasItem, d: CellDesign, t: float, opts: Dictionary 
 		_draw_pill(ci, d, pts, col, t, opts)
 		return
 	var anims: Array = opts.get("anims", [])
+	# Level-Look: Bauteile verschmelzen mit der Zelle (der Editor zeigt sie klar abgegrenzt)
+	var organic: bool = opts.get("organic", false)
 	# Weapon-Index pro Teil (für Animationen)
 	var widx := {}
 	var wi := 0
@@ -428,8 +494,14 @@ static func draw_cell(ci: CanvasItem, d: CellDesign, t: float, opts: Dictionary 
 		var ac: Color = def["col"] if d.is_active(i) else (def["col"] as Color).darkened(0.55)
 		if hj:
 			ac = (def["col"] as Color).lerp(Color(0.8, 0.3, 1.0), 0.75).darkened(0.2 + sin(t * 8.0) * 0.15)
-		draw_part(ci, def["shape"], CellDesign.hex_to_px(int(p["q"]), int(p["r"])), CellDesign.dir_vec(int(p["rot"])),
-			ac, t, s, an)
+		elif organic:
+			ac = _tone(ac, col, 0.5)
+		var apos := CellDesign.hex_to_px(int(p["q"]), int(p["r"]))
+		var adir := CellDesign.dir_vec(int(p["rot"]))
+		draw_part(ci, def["shape"], apos, adir, ac, t, s, an)
+		if organic:
+			# weicher Ansatz: der Anhang wächst aus der Membran
+			Vis.blob(ci, apos + adir * s * 0.3, s * 1.1, Color(col.r * 0.8, col.g * 0.8, col.b * 0.8, 0.4))
 	# 2) Membran (durchscheinend, Fresnel-artig: Rand dichter als die Mitte)
 	var st := d.style()
 	var ext0 := d.extent()
@@ -464,6 +536,8 @@ static func draw_cell(ci: CanvasItem, d: CellDesign, t: float, opts: Dictionary 
 				var ga: float = k * 2.39996 + t * 0.35 * float(k % 3 - 1)
 				var gr: float = ext0 * 0.2 + fposmod(k * 37.0, ext0 * 0.6)
 				ci.draw_circle(Vector2.from_angle(ga) * gr, 1.6, Color(col.r * 1.3, col.g * 1.3, col.b * 1.3, 0.45))
+		"phage":
+			_phage_head(ci, pts, col, t)
 		"capsid":
 			var cr := d.capsid_r()
 			for k in 6:
@@ -495,6 +569,9 @@ static func draw_cell(ci: CanvasItem, d: CellDesign, t: float, opts: Dictionary 
 			continue
 		if not d.is_active(i):
 			pc = pc.darkened(0.55)
+		if organic:
+			_organic_organelle(ci, def, CellDesign.hex_to_px(int(p["q"]), int(p["r"])), CellDesign.dir_vec(int(p["rot"])), pc, col, t, s, an, i)
+			continue
 		draw_part(ci, def["shape"], CellDesign.hex_to_px(int(p["q"]), int(p["r"])), CellDesign.dir_vec(int(p["rot"])),
 			pc, t, s, an)
 	# 4) Umriss und Glanzlicht
@@ -505,9 +582,13 @@ static func draw_cell(ci: CanvasItem, d: CellDesign, t: float, opts: Dictionary 
 		for i in range(0, pts.size(), 2):
 			var nrm: Vector2 = pts[i].normalized()
 			ci.draw_line(pts[i], pts[i] + nrm * 5.0, Color(rim.r, rim.g, rim.b, 0.45), 1.0, true)
-	var ext := d.extent()
-	ci.draw_colored_polygon(ellipse(Vector2(-ext * 0.35, -ext * 0.4), ext * 0.28, ext * 0.14, -0.6, 12), Color(1, 1, 1, 0.12))
-	ci.draw_circle(Vector2(-ext * 0.42, -ext * 0.46), maxf(1.5, ext * 0.05), Color(1.3, 1.3, 1.3, 0.5))
+	# Glanzlicht nach dem echten Umriss ausrichten (bei Stäbchen lag es sonst außerhalb der Membran)
+	var ga: float = -2.3
+	var gi: int = int(round(fposmod(ga, TAU) / TAU * pts.size())) % pts.size()
+	var gr: float = (pts[gi] as Vector2).length()
+	var gdir := Vector2.from_angle(ga)
+	ci.draw_colored_polygon(ellipse(gdir * gr * 0.62, gr * 0.3, gr * 0.12, ga + PI * 0.5, 12), Color(1, 1, 1, 0.12))
+	ci.draw_circle(gdir * gr * 0.74, maxf(1.5, gr * 0.06), Color(1.3, 1.3, 1.3, 0.5))
 	var fl: float = opts.get("flash", 0.0)
 	if fl > 0.0:
 		ci.draw_colored_polygon(pts, Color(1.5, 1.5, 1.5, fl * 0.55))

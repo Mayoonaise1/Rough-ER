@@ -69,6 +69,11 @@ func _run() -> void:
 		print("AUTOTEST FERTIG")
 		get_tree().quit()
 		return
+	if only == "neu":
+		await _neu()
+		print("AUTOTEST FERTIG")
+		get_tree().quit()
+		return
 	if only == "form":
 		await _formen()
 		print("AUTOTEST FERTIG")
@@ -538,6 +543,62 @@ func _galerie() -> void:
 	await shot("medikament_galerie")
 	gl.queue_free()
 	await wait(0.2)
+
+
+## Wünsche-Runde: Zellformwahl, Phage, Level-Look, Boss-Vorschau, Editor
+func _neu() -> void:
+	print("=== Neu")
+	main.show_start_select()
+	await wait(0.5)
+	main._after_arch("bakterie")
+	await wait(0.6)
+	await shot("zellform_wahl")
+	main.start_run("bakterie", "schild")
+	await wait(1.5)
+	var st: Dictionary = Run.design.get_stats()
+	print("Schildzelle: body=%s · Panzer %.0f · Leben %.0f · Tempo %.0f %% · Spieler-Maxleben %.0f" % [Run.design.body, float(st["armor"]), float(st["hp"]), float(st["speed_pct"]), main.arena.player.max_hp])
+	await shot("schildzelle_level")
+	main.open_editor()
+	await wait(0.6)
+	await shot("editor_schild")
+	main.editor.tab = "look"
+	main.editor._refresh()
+	await wait(0.3)
+	await shot("editor_aussehen")
+	main.editor.tab = "inv"
+	main.editor._refresh()
+	main.editor._close()
+	await wait(0.3)
+	# Archetypen: Editor-Look oben, Level-Look unten
+	var gl := CanvasLayer.new()
+	gl.layer = 60
+	var g: Node2D = load("res://tests/arch_gallery.gd").new()
+	gl.add_child(g)
+	get_tree().root.add_child(gl)
+	await wait(1.0)
+	await shot("archetypen_look")
+	gl.queue_free()
+	# Boss-Vorschau: jede Variante einmal
+	var exits: Array = []
+	for drug in ["penicillin", "cortison", ""]:
+		var inf := {"type": "boss", "biome": "ursuppe", "segment": 0, "room_index": 3, "boss_pick": true}
+		if drug != "":
+			inf["drug"] = drug
+		exits.append(inf)
+	main.open_lab_table(exits)
+	await wait(1.6)
+	await shot("boss_vorschau")
+	main.lab.hovered = 0
+	await wait(0.8)
+	await shot("boss_vorschau_fokus")
+	# und den Kampf zur ersten Vorschau
+	main._enter_room(exits[0])
+	await wait(2.5)
+	if main.arena.boss != null:
+		print("Boss im Raum: %s · drug=%s" % [main.arena.boss.display_name, main.arena.boss.design.drug])
+	Run.end_run(false)
+	main.show_main_menu()
+	await wait(0.3)
 
 
 ## Gegner aus dem Designpaket: Galerie und echte Kämpfe (Grund- und Eliteform)

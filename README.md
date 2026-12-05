@@ -1,4 +1,4 @@
-# Rough-ER
+# Rough:ER
 
 **Ein schnelles, forderndes Zell-Roguelike der Evolution.**
 Inspiriert von *Pathogenic*, *Spore* und *Thrive*, aufgebaut wie *Dead Cells* und *Ember Knights*: Du steuerst eine Zelle, baust sie im Editor aus und suchst dir deinen Weg durch die Welt. 
@@ -20,7 +20,7 @@ Engine: **Godot 4.7** (GDScript), Ziel: **Windows-Anwendung (.exe)**.
 
 1. In Godot: **Editor → Exportvorlagen verwalten → Herunterladen und installieren** (einmalig, die Vorlagen müssen zur Godot-Version passen, also 4.7.x).
 2. **Projekt → Exportieren…** → Preset **„Windows Desktop“** ist bereits angelegt.
-3. **Projekt exportieren** → Ergebnis landet in `build/Rough-ER.exe` (eine einzelne Datei, PCK eingebettet).
+3. **Projekt exportieren** → Ergebnis landet in `build/Rough-ER.exe` (eine einzelne Datei, PCK eingebettet; im Dateinamen steht ein Bindestrich, weil Windows keinen Doppelpunkt erlaubt).
 
 > Hinweis: Ab Godot 4.4 gehört zu jedem Skript eine `.uid`-Datei (z. B. `scripts/main.gd.uid`). Sie sind im Repo enthalten und sollten beim Verschieben oder Umbenennen von Skripten mitgenommen werden. Ältere Godot-Versionen (4.3) werden nicht mehr unterstützt.
 

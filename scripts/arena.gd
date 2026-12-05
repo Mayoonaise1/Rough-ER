@@ -324,14 +324,18 @@ func _spawn_elite() -> void:
 func _spawn_boss() -> void:
 	var d: CellDesign
 	var champ = null
-	var chance: float = 0.5 if info["biome"] == "kern" else 0.2
-	if rng.randf() < chance and str(info.get("drug", "")) == "":
-		champ = Meta.pick_champion(rng)
+	var drug := str(info.get("drug", ""))
+	if info.has("boss_pick"):
+		# schon beim Erzeugen der Probe festgelegt (passt zur Vorschau)
+		champ = info.get("champ")
+	else:
+		var chance: float = 0.5 if info["biome"] == "kern" else 0.2
+		if rng.randf() < chance and drug == "":
+			champ = Meta.pick_champion(rng)
+		if drug == "" and champ == null and rng.randf() < 0.4:
+			drug = PartDB.DRUG_BOSSES[rng.randi() % PartDB.DRUG_BOSSES.size()]
 	var name_txt: String = biome["boss"]
 	var def_id := ""
-	var drug := str(info.get("drug", ""))
-	if drug == "" and champ == null and rng.randf() < 0.4:
-		drug = PartDB.DRUG_BOSSES[rng.randi() % PartDB.DRUG_BOSSES.size()]
 	if champ != null:
 		d = CellDesign.from_dict(champ["design"])
 		name_txt = "Champion: " + d.cell_name
