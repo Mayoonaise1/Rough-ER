@@ -775,16 +775,24 @@ const ROLES := {
 	"minenleger": {"name": "Minenleger", "look": "round", "speed": 1.05, "hp": 0.9,
 		"parts": [["flagellum", -1, 0, 3], ["vacuole", 0, -1, -1], ["vacuole", -1, 1, -1], ["spike", 1, 0, 0]],
 		"grow": ["cilia", "slime"], "upgrade": {}},
+	# Gegner aus dem Designpaket: feste Gestalt, Angriffe kommen aus FormAI (keine Waffenteile)
+	"zangengleiter": {"name": "Zangengleiter", "elite_name": "Doppelkiefer", "form": "zangengleiter", "look": "round",
+		"speed": 1.1, "hp": 1.0, "parts": [["wall", 1, 0, -1], ["wall", -1, 0, -1], ["cilia", 0, 1, -1]], "grow": [], "upgrade": {}},
+	"stachelzyste": {"name": "Stachelzyste", "elite_name": "Kronenzyste", "form": "stachelzyste", "look": "round",
+		"speed": 0.5, "hp": 1.2, "parts": [["wall", 1, 0, -1], ["vacuole", -1, 1, -1], ["wall", 0, -1, -1]], "grow": [], "upgrade": {}},
+	"perlenschnur": {"name": "Perlenschnur", "elite_name": "Gabelwurm", "form": "perlenschnur", "look": "round",
+		"speed": 1.0, "hp": 0.9, "parts": [["cilia", 1, 0, -1], ["wall", -1, 0, -1]], "grow": [], "upgrade": {}},
 }
 
 ## Welche Rollen in welchem Nährmedium vorkommen (Gewichte).
 const BIOME_ROLES := {
-	"ursuppe": {"rammer": 3, "schwarm": 3, "teiler": 2, "sniper": 1},
-	"schlot": {"rammer": 3, "panzer": 3, "minenleger": 3, "schwarm": 1},
-	"eis": {"sniper": 3, "faenger": 3, "panzer": 2, "schwarm": 1},
-	"saeure": {"teiler": 3, "minenleger": 2, "heiler": 2, "schwarm": 2, "sniper": 1, "kaperer": 2},
-	"blut": {"heiler": 3, "faenger": 2, "teiler": 2, "rammer": 2, "schwarm": 2, "kaperer": 2},
-	"kern": {"rammer": 2, "sniper": 2, "schwarm": 2, "teiler": 2, "panzer": 2, "heiler": 2, "faenger": 2, "minenleger": 2, "kaperer": 2},
+	"ursuppe": {"rammer": 3, "schwarm": 3, "teiler": 2, "sniper": 1, "zangengleiter": 2, "perlenschnur": 1},
+	"schlot": {"rammer": 3, "panzer": 3, "minenleger": 3, "schwarm": 1, "stachelzyste": 2, "zangengleiter": 1},
+	"eis": {"sniper": 3, "faenger": 3, "panzer": 2, "schwarm": 1, "perlenschnur": 2, "stachelzyste": 1},
+	"saeure": {"teiler": 3, "minenleger": 2, "heiler": 2, "schwarm": 2, "sniper": 1, "kaperer": 2, "stachelzyste": 2},
+	"blut": {"heiler": 3, "faenger": 2, "teiler": 2, "rammer": 2, "schwarm": 2, "kaperer": 2, "perlenschnur": 2, "zangengleiter": 2},
+	"kern": {"rammer": 2, "sniper": 2, "schwarm": 2, "teiler": 2, "panzer": 2, "heiler": 2, "faenger": 2, "minenleger": 2, "kaperer": 2,
+		"zangengleiter": 2, "stachelzyste": 2, "perlenschnur": 2},
 }
 
 ## Biom-Varianten: Namenspräfix, Zusatzwerte und Teiletausch.
@@ -822,6 +830,7 @@ func gen_role_design(role: String, biome_id: String, diff: float, rng: RandomNum
 	var d := CellDesign.new()
 	d.arch = ""
 	d.role = role
+	d.form = str(rd.get("form", ""))
 	d.init_nucleus()
 	d.look = rd["look"]
 	d.color = Color.from_hsv(fposmod(float(b["hue"]) + rng.randf_range(-0.06, 0.06), 1.0), rng.randf_range(0.55, 0.85), rng.randf_range(0.8, 1.0))

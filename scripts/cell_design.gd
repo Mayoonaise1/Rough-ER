@@ -19,6 +19,7 @@ var look: String = ""
 var accent: Color = Color(0, 0, 0, 0)  # zweite Farbe (Kapselhälfte)
 var imprint: String = ""  # Prägung auf Tabletten
 var drug: String = ""  # Medikamenten-Boss: eigene Kreatur-Grafik
+var form: String = ""  # Gegner aus dem Designpaket: eigene Gestalt (FormDraw)
 var attrs: Dictionary = {}  # Grundwerte des Spielers (atk, met, mem); leer bei Gegnern
 var bonus: Dictionary = {}  # Zusatzwerte aus Mitose-Karten (bei Gegnern: Biom-Variante)
 var role: String = ""  # Gegnerrolle (rammer, sniper, ...)

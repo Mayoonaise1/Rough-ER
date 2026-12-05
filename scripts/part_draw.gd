@@ -286,6 +286,9 @@ static func draw_cell(ci: CanvasItem, d: CellDesign, t: float, opts: Dictionary 
 	if d.drug != "":
 		DrugDraw.draw(ci, d, col, t, opts)
 		return
+	if d.form != "":
+		FormDraw.draw(ci, d, t, opts)
+		return
 	if d.is_pill():
 		_draw_pill(ci, d, pts, col, t, opts)
 		return

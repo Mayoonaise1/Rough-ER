@@ -276,6 +276,9 @@ func spawn_role_enemy(role: String, pos: Vector2, extra: Dictionary = {}) -> Cel
 	o["scale"] = float(rd.get("scale", 1.0)) * float(extra.get("scale_mult", 1.0)) * mag_k("scale")
 	o["role"] = role
 	o["name"] = d.cell_name
+	if bool(extra.get("elite", false)) and rd.has("elite_name"):
+		d.cell_name = str(PartDB.BIOME_VARIANT[info["biome"]]["prefix"]) + str(rd["elite_name"])
+		o["name"] = d.cell_name
 	for k in extra:
 		if k in ["spawn_delay", "split_gen", "elite", "dmg_mult"]:
 			o[k] = extra[k]

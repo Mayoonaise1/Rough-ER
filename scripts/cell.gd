@@ -78,6 +78,7 @@ var split_gen := 0
 var ability_t := 1.5
 var boss_def := ""
 var drug_ai: DrugAI = null  # eigene Angriffsmuster der Medikamenten-Bosse
+var form_ai: FormAI = null  # Gegner aus dem Designpaket (Zangengleiter, Stachelzyste, Perlenschnur)
 var boss_phase := 0
 var abil_t := {}
 var nova_warn := 0.0
@@ -216,6 +217,11 @@ func _physics_process(delta: float) -> void:
 		want_dash = Input.is_action_just_pressed("dash")
 	else:
 		var r: Array = _ai(delta)
+		if team == 1 and design.form != "":
+			if form_ai == null:
+				form_ai = FormAI.new(self, design.form, is_elite)
+			form_ai.tick(delta)
+			r = form_ai.steer(r)
 		move = r[0]
 		aim = r[1]
 		if team == 1:
@@ -247,6 +253,8 @@ func _physics_process(delta: float) -> void:
 		move *= 0.75
 	if drug_ai != null and drug_ai.driving and stun_t <= 0.0:
 		drug_ai.drive(delta)
+	elif form_ai != null and form_ai.driving and team == 1 and stun_t <= 0.0:
+		form_ai.drive(delta)
 	else:
 		_move(move, delta)
 	if pending_pulse > 0.0:
@@ -1237,6 +1245,12 @@ func _draw() -> void:
 			drug_ai.draw_opts(opts)
 		if arena != null and arena.player != null and is_instance_valid(arena.player):
 			opts["look"] = (arena.player.global_position - global_position).normalized()
+	if design.form != "":
+		opts["elite"] = is_elite
+		opts["rot"] = rotation
+		opts["speed"] = vel.length()
+		if form_ai != null:
+			form_ai.draw_opts(opts)
 	PartDraw.draw_cell(self, design, t, opts)
 	if nova_warn > 0.0:
 		var nk: float = 1.0 - nova_warn / 0.7

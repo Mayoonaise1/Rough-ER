@@ -69,6 +69,11 @@ func _run() -> void:
 		print("AUTOTEST FERTIG")
 		get_tree().quit()
 		return
+	if only == "form":
+		await _formen()
+		print("AUTOTEST FERTIG")
+		get_tree().quit()
+		return
 	if only == "boss":
 		await _bosse()
 		print("AUTOTEST FERTIG")
@@ -533,6 +538,68 @@ func _galerie() -> void:
 	await shot("medikament_galerie")
 	gl.queue_free()
 	await wait(0.2)
+
+
+## Gegner aus dem Designpaket: Galerie und echte Kämpfe (Grund- und Eliteform)
+func _formen() -> void:
+	print("=== Formen")
+	var gl := CanvasLayer.new()
+	gl.layer = 60
+	var fg: Node2D = load("res://tests/form_gallery.gd").new()
+	gl.add_child(fg)
+	get_tree().root.add_child(gl)
+	await wait(1.0)
+	await shot("form_galerie")
+	fg.queue_free()
+	var fg2: Node2D = load("res://tests/form_gallery.gd").new()
+	fg2.page = 1
+	gl.add_child(fg2)
+	await wait(1.0)
+	await shot("form_galerie_wuermer")
+	gl.queue_free()
+	await wait(0.2)
+	Run.autopilot = true
+	main.start_run("bakterie")
+	await wait(1.5)
+	Run.autopilot = false  # Spielzelle steht still, damit Treffer messbar sind
+	for role in ["zangengleiter", "stachelzyste", "perlenschnur"]:
+		for elite in [false, true]:
+			main._enter_room({"type": "combat", "biome": "ursuppe", "segment": 0, "room_index": 1, "mag": 40})
+			await wait(0.4)
+			var a = main.arena
+			a.waves_left = 0
+			for c in a.cells.duplicate():
+				if c.team == 1:
+					c.queue_free()
+					a.cells.erase(c)
+			a.player.hp_mult = 20.0
+			a.player.refresh_stats()
+			a.player.hp = a.player.max_hp
+			var hp0: float = a.player.hp
+			var extra := {"elite": true, "hp_scale": 3.0, "scale_mult": 1.3} if elite else {}
+			var e = a.spawn_role_enemy(role, a.player.global_position + Vector2(260, -40), extra)
+			e.hp_mult = 50.0
+			e.refresh_stats()
+			e.hp = e.max_hp
+			var proj_max := 0
+			var states := {}
+			for i in 30:
+				await wait(0.2)
+				if not is_instance_valid(e) or e.dead:
+					break
+				if e.form_ai != null:
+					states[e.form_ai.state] = true
+				proj_max = maxi(proj_max, _count_proj(a))
+				if i == 12:
+					await shot("form_%s%s" % [role, "_elite" if elite else ""])
+			if is_instance_valid(e) and e.form_ai != null:
+				print("  Angriffe %d · Treffer %d · Abstand %.0f" % [e.form_ai.attacks, e.form_ai.hits, e.global_position.distance_to(a.player.global_position)])
+			print("Form %s%s: Name %s · Radius %.0f · Zustände %s · Geschosse max %d · Schaden am Spieler %.0f" % [role,
+				" (Elite)" if elite else "", e.display_name if is_instance_valid(e) else "?", e.radius if is_instance_valid(e) else 0.0,
+				str(states.keys()), proj_max, hp0 - a.player.hp])
+	Run.end_run(false)
+	main.show_main_menu()
+	await wait(0.3)
 
 
 func _etappe8_rest() -> void:
