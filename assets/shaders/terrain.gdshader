@@ -14,8 +14,25 @@ void vertex() {
 	lp = VERTEX;
 }
 
+// Ganzzahl-Hash (PCG2D): liefert auf jeder GPU für denselben Gitterpunkt exakt denselben Wert.
+// Der frühere sin()-Hash rundete auf manchen Treibern je nach Rechenweg anders, an den
+// Gitterkanten entstanden dann harte Rechtecke im Rauschen.
+uint pcg2d(uvec2 v) {
+	v = v * 1664525u + 1013904223u;
+	v.x += v.y * 1664525u;
+	v.y += v.x * 1664525u;
+	v = v ^ (v >> 16u);
+	v.x += v.y * 1664525u;
+	v.y += v.x * 1664525u;
+	v = v ^ (v >> 16u);
+	return v.x ^ v.y;
+}
+
 float hash(vec2 p) {
-	return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453);
+	vec2 f = floor(p);
+	uvec2 s = uvec2(round(fract(p) * 1024.0));
+	uvec2 q = uvec2(ivec2(f)) + s * uvec2(73856093u, 19349663u);
+	return float(pcg2d(q) & 16777215u) / 16777216.0;
 }
 
 vec2 hash2(vec2 p) {

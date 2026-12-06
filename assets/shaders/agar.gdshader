@@ -8,6 +8,8 @@ uniform float parallax = 0.15;
 uniform vec2 cam = vec2(0.0);
 // 0 = alter Look, 1 = Gel & Kristall (Lichtnetz, Schwebeteilchen), 2 = Biofilm (Fasern, Zellschatten)
 uniform int look = 0;
+// Deckkraft der Hintergrundstruktur: 1 = volle Stärke, kleiner = ruhiger, Spielelemente heben sich ab
+uniform float strength = 0.55;
 
 varying vec2 wpos;
 
@@ -15,8 +17,25 @@ void vertex() {
 	wpos = (MODEL_MATRIX * vec4(VERTEX, 0.0, 1.0)).xy;
 }
 
+// Ganzzahl-Hash (PCG2D): liefert auf jeder GPU für denselben Gitterpunkt exakt denselben Wert.
+// Der frühere sin()-Hash rundete auf manchen Treibern je nach Rechenweg anders, an den
+// Gitterkanten entstanden dann harte Rechtecke im Rauschen.
+uint pcg2d(uvec2 v) {
+	v = v * 1664525u + 1013904223u;
+	v.x += v.y * 1664525u;
+	v.y += v.x * 1664525u;
+	v = v ^ (v >> 16u);
+	v.x += v.y * 1664525u;
+	v.y += v.x * 1664525u;
+	v = v ^ (v >> 16u);
+	return v.x ^ v.y;
+}
+
 float hash(vec2 p) {
-	return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453);
+	vec2 f = floor(p);
+	uvec2 s = uvec2(round(fract(p) * 1024.0));
+	uvec2 q = uvec2(ivec2(f)) + s * uvec2(73856093u, 19349663u);
+	return float(pcg2d(q) & 16777215u) / 16777216.0;
 }
 
 float noise(vec2 p) {
@@ -118,13 +137,18 @@ vec3 look_film(vec2 p) {
 	return col;
 }
 
+// Struktur zur ruhigen, etwas dunkleren Grundfarbe hin abschwächen
+vec3 calm(vec3 c) {
+	return mix(base_col.rgb * 0.85, c, strength);
+}
+
 void fragment() {
 	if (look == 1 || look == 2) {
 		vec2 pl = wpos - cam * parallax;
 		vec3 c2 = look == 1 ? look_gel(pl) : look_film(pl);
 		vec2 suv2 = SCREEN_UV - 0.5;
 		c2 *= 1.0 + 0.35 * (1.0 - smoothstep(0.0, 0.7, length(suv2)));
-		COLOR = vec4(c2, 1.0);
+		COLOR = vec4(calm(c2), 1.0);
 	} else {
 	// Weltposition mit Parallaxe: der Agar liegt "tiefer" als die Zellen
 	vec2 p = wpos - cam * parallax;
@@ -141,6 +165,6 @@ void fragment() {
 	// Durchlicht: Bildmitte heller
 	vec2 suv = SCREEN_UV - 0.5;
 	col *= 1.0 + 0.35 * (1.0 - smoothstep(0.0, 0.7, length(suv)));
-	COLOR = vec4(col, 1.0);
+	COLOR = vec4(calm(col), 1.0);
 }
 }
