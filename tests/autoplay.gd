@@ -85,16 +85,15 @@ func _run() -> void:
 		await wait(1.0)
 		await shot("teile_stile")
 		tg.queue_free()
-		for di in 3:
-			var cg := CanvasLayer.new()
-			cg.layer = 60
-			var gal: Node = load("res://tests/part_style_gallery.gd").new()
-			gal.close_design = di
-			cg.add_child(gal)
-			get_tree().root.add_child(cg)
-			await wait(0.6)
-			await shot("teile_nah_%d" % di)
-			cg.queue_free()
+		var cg := CanvasLayer.new()
+		cg.layer = 60
+		var gal: Node = load("res://tests/part_style_gallery.gd").new()
+		gal.close_design = 1
+		cg.add_child(gal)
+		get_tree().root.add_child(cg)
+		await wait(0.6)
+		await shot("teile_angriff")
+		cg.queue_free()
 		print("AUTOTEST FERTIG")
 		get_tree().quit()
 		return

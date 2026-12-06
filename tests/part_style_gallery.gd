@@ -1,9 +1,7 @@
 extends Node2D
-## Testhilfe: drei Beispielzellen mit vielen Anhängen und Waffen, je Zeile ein Teile-Stil
-## (bisher, Vorschlag A Anatomisch, Vorschlag B Glas-Chitin), im Level-Look mit Zell-Shader.
+## Materialvergleich am selben Zellaufbau in Nahaufnahme und Spielgröße.
 
-var style := 0
-var close_design := -1  ## >= 0: Nahaufnahme dieses Designs, Spalten = Stile
+var close_design := -1  ## 1 zeigt den Angriff am Ende seiner Bewegung.
 
 
 class Sample extends Node2D:
@@ -41,43 +39,41 @@ static func _design(arch: String, col: Color, parts: Array) -> CellDesign:
 	return d
 
 
+func _label(value: String, pos: Vector2, size_px: int, tint: Color) -> void:
+	var label := Label.new()
+	label.text = value
+	label.position = pos
+	label.add_theme_font_size_override("font_size", size_px)
+	label.modulate = tint
+	add_child(label)
+
+
 func _ready() -> void:
 	var bg := ColorRect.new()
-	bg.color = Color(0.02, 0.09, 0.1)
+	bg.color = Color("#071d22")
 	bg.size = Vector2(1600, 900)
 	add_child(bg)
-	var designs := [
-		_design("amoebe", Color(0.95, 0.6, 0.45), [["mouth", 1, 0], ["claw", 0, -1], ["claw", 1, 1, 1], ["flagellum", -1, 0], ["mito", 0, 1], ["cilia", -1, 1]]),
-		_design("bakterie", Color(0.35, 0.9, 0.5), [["spike", 2, 0], ["toxin", 0, -1], ["needle", 1, -1], ["harpoon", 0, 1, 1], ["twin_flagellum", -2, 0], ["jet", -1, 1]]),
-		_design("amoebe", Color(0.55, 0.7, 1.0), [["lance", 1, 0], ["stinger", 1, -1], ["spore", -1, -1, 4], ["fin", -1, 1], ["grab_arm", 0, 1], ["cilia", -1, 0]]),
-	]
-	var labels := ["Bisher", "Vorschlag A: Anatomisch", "Vorschlag B: Glas-Chitin"]
-	if close_design >= 0:
-		for col in 3:
-			var cl := Label.new()
-			cl.text = labels[col]
-			cl.position = Vector2(30 + col * 533, 14)
-			cl.add_theme_font_size_override("font_size", 26)
-			add_child(cl)
-			var cs := Sample.new()
-			cs.d = designs[close_design]
-			cs.st = col
-			cs.position = Vector2(266 + col * 533, 470)
-			cs.scale = Vector2.ONE * 3.5
-			cs.rotation = -0.25
-			add_child(cs)
-		return
-	for row in 3:
-		var l := Label.new()
-		l.text = labels[row]
-		l.position = Vector2(20, 6 + row * 296)
-		l.add_theme_font_size_override("font_size", 22)
-		add_child(l)
-		for i in designs.size():
-			var smp := Sample.new()
-			smp.d = designs[i]
-			smp.st = row
-			smp.position = Vector2(300 + i * 500, 160 + row * 296)
-			smp.scale = Vector2.ONE * 2.3
-			smp.rotation = -0.25
-			add_child(smp)
+	var design := _design("amoebe", Color(0.42, 0.86, 0.69), [
+		["mouth", 1, 0], ["toxin", 1, -1], ["flagellum", -1, 0],
+		["fin", -1, 1], ["mito", 0, 1]])
+	var ink := Color("#ebf4eb")
+	var muted := Color("#98bdb5")
+	_label("Rough:ER   /   Zellteile", Vector2(48, 25), 27, muted)
+	for j in 2:
+		var offset := 800 * j
+		_label(["A   Fasergewebe", "B   Körniges Plasma"][j], Vector2(offset + 48, 80), 42, ink)
+		var sample := Sample.new()
+		sample.d = design
+		sample.st = j + 1
+		sample.position = Vector2(offset + 405, 430)
+		sample.scale = Vector2.ONE * 3.65
+		if close_design == 1:
+			sample.anims.fill(1.0)
+		add_child(sample)
+		var small := Sample.new()
+		small.d = design
+		small.st = j + 1
+		small.position = Vector2(offset + 396, 750)
+		small.anims = sample.anims
+		add_child(small)
+		_label("Spielgröße  ·  16 px je Hex", Vector2(offset + 270, 826), 20, muted)

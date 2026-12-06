@@ -712,6 +712,9 @@ static func _draw_organelles(ci: CanvasItem, d: CellDesign, col: Color, t: float
 
 ## Organelle im Shader-Look: Zellkern als großes, gemasertes Bläschen, Organellen als kleine Perlen
 static func _shader_organelle(ci: CanvasItem, def: Dictionary, pos: Vector2, d: Vector2, pc: Color, col: Color, t: float, s: float, an: float, i: int) -> void:
+	if PartArt.handles(def["shape"]):
+		PartArt.draw(ci, def["shape"], pos, d, _tone(pc, col, 0.35), t, s, an)
+		return
 	if def["cat"] == "core":
 		var nc: Color = col.lerp(Color(0.62, 0.45, 1.0), 0.55)
 		CellBody.nucleus(ci, pos, s * 0.85, s * 0.74, t * 0.15 + i, nc, 60 + i)
