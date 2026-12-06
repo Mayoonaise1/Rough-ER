@@ -49,6 +49,8 @@ var pulse := 0.0  # Herzschlag-Puls 0..1 (Wände, Strömung)
 var surge := 0.0
 var over: Node2D
 var mac_node: Node2D
+var vessel: Node2D
+var vessel_mat: ShaderMaterial
 var mac_mat: ShaderMaterial
 var mac_arm_a := PackedVector2Array([Vector2.ZERO, Vector2.ZERO, Vector2.ZERO, Vector2.ZERO])
 var mac_arm_b := PackedVector2Array([Vector2.ZERO, Vector2.ZERO, Vector2.ZERO, Vector2.ZERO])
@@ -93,8 +95,6 @@ var stuck_t := 0.0
 # Kulisse
 var rbcs: Array = []
 var rbc_a := 0.0
-var tissue: Array = []
-var lumen: Array = []
 var rng := RandomNumberGenerator.new()
 
 # Zähler für Tests
@@ -107,6 +107,26 @@ func setup(p_arena) -> void:
 	arena = p_arena
 	rng.randomize()
 	z_index = -5
+	# Gefäß, Wand und Gewebe per Shader; Blutkörperchen und Schleusenlippen mit dem Zell-Shader
+	material = CellBody.material()
+	vessel = Node2D.new()
+	vessel.show_behind_parent = true
+	vessel_mat = ShaderMaterial.new()
+	vessel_mat.shader = load("res://assets/shaders/vessel.gdshader")
+	var sg := []
+	var rd := []
+	for sgm in SEGS:
+		sg.append(Vector4(sgm[0].x, sgm[0].y, sgm[1].x, sgm[1].y))
+		rd.append(float(sgm[2]))
+	vessel_mat.set_shader_parameter("segs", sg)
+	vessel_mat.set_shader_parameter("rads", PackedFloat32Array(rd))
+	vessel_mat.set_shader_parameter("nseg", SEGS.size())
+	vessel_mat.set_shader_parameter("outlet", Vector4(OUTLET[0].x, OUTLET[0].y, OUTLET[1].x, OUTLET[1].y))
+	vessel_mat.set_shader_parameter("outlet_r", float(OUTLET[2]))
+	vessel_mat.set_shader_parameter("mouth_y", MOUTH.y)
+	vessel.material = vessel_mat
+	vessel.draw.connect(func(): vessel.draw_rect(Rect2(-3200, -3200, 6400, 6400), Color.WHITE))
+	add_child(vessel)
 	over = Node2D.new()
 	over.z_index = 8
 	over.material = CellBody.material()
@@ -121,13 +141,6 @@ func setup(p_arena) -> void:
 	mac_node.visible = false
 	arena.add_child(mac_node)
 	arena.add_child(over)
-	for i in 70:
-		tissue.append({"p": Vector2(rng.randf_range(-1500, 1500), rng.randf_range(-1800, 1700)), "r": rng.randf_range(60, 220),
-			"c": Color(0.22, 0.05, 0.08).lerp(Color(0.12, 0.04, 0.09), rng.randf())})
-	for i in 40:
-		var s: Array = SEGS[rng.randi() % SEGS.size()]
-		var p: Vector2 = (s[0] as Vector2).lerp(s[1], rng.randf()) + Vector2.from_angle(rng.randf() * TAU) * rng.randf() * float(s[2]) * 0.7
-		lumen.append({"p": p, "r": rng.randf_range(60, 180)})
 	for i in 30:
 		rbcs.append(_new_rbc(rng.randf()))
 	for k in 3:
@@ -979,35 +992,9 @@ func _wob(p: Vector2) -> float:
 	return 11.0 * sin(p.x * 0.011 + p.y * 0.007) + 6.0 * sin(p.y * 0.021 - p.x * 0.005 + t * 0.4)
 
 
-func _draw_tube(a: Vector2, b: Vector2, r: float, col: Color) -> void:
-	var l: float = a.distance_to(b)
-	var n: int = maxi(2, int(l / 26.0))
-	for i in n + 1:
-		var p: Vector2 = a.lerp(b, float(i) / n)
-		draw_circle(p, r + _wob(p), col)
-
-
 func _draw() -> void:
-	# Gewebe außerhalb des Gefäßes
-	draw_rect(Rect2(-3200, -3200, 6400, 6400), Color(0.07, 0.02, 0.035))
-	for b in tissue:
-		Vis.blob(self, b["p"], float(b["r"]), Color(b["c"].r, b["c"].g, b["c"].b, 0.55))
-	var pr: float = pulse * 5.0
-	# Auslauf hinter der Schleuse: dunkles Wasser
-	_draw_tube(OUTLET[0], OUTLET[1], float(OUTLET[2]) + 26.0, Color(0.3, 0.07, 0.1))
-	_draw_tube(OUTLET[0], OUTLET[1], float(OUTLET[2]), Color(0.008, 0.05, 0.065))
-	# Gefäßwand (Endothel), dann Lumen
-	for s in SEGS:
-		_draw_tube(s[0], s[1], float(s[2]) + 40.0 + pr, Color(0.24, 0.05, 0.08))
-	for s in SEGS:
-		_draw_tube(s[0], s[1], float(s[2]) + 22.0 + pr, Color(0.42, 0.11, 0.15))
-	for s in SEGS:
-		_draw_tube(s[0], s[1], float(s[2]) + 10.0 + pr, Color(0.58, 0.2, 0.24))
-	for s in SEGS:
-		_draw_tube(s[0], s[1], float(s[2]) + pr, Color(0.02, 0.12, 0.14))
-	for l in lumen:
-		Vis.blob(self, l["p"], float(l["r"]), Color(0.06, 0.28, 0.3, 0.16))
-	Vis.blob(self, Vector2(0, -500), 700.0, Color(0.1, 0.35, 0.38, 0.12))
+	# Gewebe, Gefäßwand und Plasma zeichnet der Gefäß-Shader (vessel)
+	vessel_mat.set_shader_parameter("pulse", pulse)
 	# rote Blutkörperchen, unscharf in der Tiefe
 	if rbc_a > 0.0:
 		for b in rbcs:
@@ -1017,9 +1004,13 @@ func _draw() -> void:
 			var rr: float = lerpf(26.0, 40.0, dp)
 			var a: float = rbc_a * lerpf(0.32, 0.6, dp)
 			var rot: float = float(b["rot"])
-			Vis.blob_ellipse(self, pos, rr * 1.5, rr * 1.25, Color(0.55, 0.06, 0.12, a * 0.6))
-			draw_colored_polygon(PartDraw.ellipse(pos, rr, rr * 0.78, rot, 20), Color(0.5, 0.06, 0.1, a))
-			draw_colored_polygon(PartDraw.ellipse(pos, rr * 0.5, rr * 0.38, rot, 14), Color(0.32, 0.03, 0.07, a))
+			# durchscheinende Scheibe mit eingedellter, dunklerer Mitte
+			var disc := PackedVector2Array()
+			for k in 20:
+				var ka: float = TAU * k / 20.0
+				disc.append(Vector2(cos(ka) * rr, sin(ka) * rr * 0.78).rotated(rot))
+			CellBody.body(self, disc, Color(0.75, 0.1, 0.16, a * 1.5), 90 + int(b["path"].size()) + int(float(b["off"]) * 50.0), pos)
+			draw_colored_polygon(PartDraw.ellipse(pos, rr * 0.5, rr * 0.38, rot, 14), Color(0.3, 0.02, 0.06, a * 0.55))
 	# Schleuse am Übergang zum Auslauf
 	_draw_valve()
 	if mac != null and is_instance_valid(mac):
@@ -1033,10 +1024,12 @@ func _draw_valve() -> void:
 		# zwei fleischige Lippen, die den Auslauf verschließen
 		var reach: float = lerpf(w * 0.55, w * 0.18, open)
 		var c: Vector2 = MOUTH + Vector2(sg * (w - reach), sin(t * 2.0 + sg) * 3.0)
-		var lip := PartDraw.ellipse(c, reach + 6.0, 30.0, 0.0, 24)
-		draw_colored_polygon(lip, Color(0.46, 0.13, 0.17))
-		draw_colored_polygon(PartDraw.ellipse(c + Vector2(0, -6), reach * 0.8, 14.0, 0.0, 20), Color(0.62, 0.24, 0.28, 0.7))
-		draw_polyline(PartDraw.closed(lip), Color(0.8, 0.35, 0.4, 0.7), 2.0, true)
+		# fleischige Lippe im Zell-Look
+		var lip := PackedVector2Array()
+		for k in 24:
+			var ka: float = TAU * k / 24.0
+			lip.append(Vector2(cos(ka) * (reach + 6.0), sin(ka) * 30.0))
+		CellBody.body(self, lip, Color(0.62, 0.16, 0.22), 70 + int(sg + 1.0), c, 0.0, 1.15)
 
 
 # ------------------------------------------------------------------ Zeichnen: Zellen, Antikörper

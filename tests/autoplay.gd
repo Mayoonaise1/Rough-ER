@@ -1102,5 +1102,14 @@ func _level_shot(b: String) -> void:
 	for c in a.cells:
 		if c != a.player:
 			c.set_physics_process(false)
+	# Spritzer und Gefahrenzonen zum Begutachten
+	var side: Vector2 = spot.normalized().orthogonal()
+	a.splat(spot + side * 170.0 + spot.normalized() * 40.0, Color(0.4, 1.0, 0.5), 18.0)
+	a.splat(spot - side * 170.0 + spot.normalized() * 40.0, Color(1.0, 0.5, 0.7), 24.0)
+	print("Spritzer: %d" % a.splats.size())
+	a.add_zone("acid", spot - spot.normalized() * 260.0 + side * 120.0, 95.0, 30.0, 0.0)
+	a.add_zone("numb", spot - spot.normalized() * 220.0 - side * 260.0, 80.0, 30.0, 0.0)
+	a.zones[-1]["t"] = 1.3
+	a.zones[-2]["t"] = 1.3
 	await wait(1.2)
 	await shot("look%d_%s" % [LevelLook.variant, b])

@@ -841,6 +841,9 @@ func die(killer) -> void:
 		engulf_target.engulfed_by = null
 		engulf_target.z_index = 0
 	engulf_target = null
+	# Zytoplasma bleibt als Fleck auf dem Nährboden liegen (nicht bei Medikamenten und im Endboss)
+	if design != null and design.drug == "" and ext_ai == null and arena.immune == null:
+		arena.splat(global_position, design.color, clampf(radius * 0.45, 8.0, 40.0))
 	arena.on_cell_died(self, killer)
 	queue_free()
 

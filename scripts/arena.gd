@@ -512,6 +512,8 @@ func _tick_zones(delta: float) -> void:
 
 func _draw_zones() -> void:
 	for z in zones:
+		if terrain != null and float(z["t"]) >= 1.0:
+			continue
 		var zt: float = z["t"]
 		var p: Vector2 = z["p"]
 		var r: float = z["r"]
@@ -1288,7 +1290,7 @@ func _draw() -> void:
 		var ar: float = a["r"]
 		Vis.blob(self, a["p"], ar * 1.2, Color(c.r, c.g, c.b, 0.09))
 	# Spritzer
-	for sp in splats:
+	for sp in (splats if terrain == null else []):
 		var sc: Color = sp["c"]
 		var sa: float = sp["a"]
 		for bl in sp["b"]:
@@ -1344,6 +1346,18 @@ func _draw() -> void:
 
 func _draw_terrain() -> void:
 	var wc: Color = biome["wall"]
+	var si := 0
+	for sp in splats:
+		var sc: Color = sp["c"]
+		LevelLook.stain(terrain, sp["p"], sp["b"], Color(sc.r, sc.g, sc.b, minf(1.0, float(sp["a"]) * 1.8)), 5 + si * 7)
+		si += 1
+	for z in zones:
+		var zt: float = z["t"]
+		if zt < 1.0:
+			continue
+		var fade: float = clampf(float(z["life"]) - zt, 0.0, 1.0)
+		var zc := Color(0.75, 0.85, 1.0) if z["k"] == "numb" else Color(0.7, 1.0, 0.25)
+		LevelLook.zone(terrain, z["p"], float(z["r"]), Color(zc.r, zc.g, zc.b, fade))
 	LevelLook.rim(terrain, radius, wc.lightened(0.2))
 	var i := 0
 	for o in obstacles:

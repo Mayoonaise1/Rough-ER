@@ -1,5 +1,6 @@
 shader_type canvas_item;
-// Level-Elemente im Shader-Look: Hindernisse (Modus 6) und Schalenrand (Modus 7).
+// Level-Elemente im Shader-Look: Hindernisse (Modus 6), Schalenrand (Modus 7),
+// Zytoplasma-Spritzer (Modus 8) und Gefahrenzonen (Modus 9).
 // Vorschläge: look 1 = Gel & Kristall (facettierte, lichtbrechende Salzkristalle, Glaswand),
 //             look 2 = Biofilm & Kolonie (porige, feuchte Bakterienkolonien, Meniskus mit Tröpfchen).
 // Daten in den Vertices, siehe scripts/level_look.gd.
@@ -166,6 +167,81 @@ vec4 colony(float r, float R, float seed, vec3 base) {
 	return vec4(mix(lite * 0.8, col, inside), a + halo);
 }
 
+
+// ---------------------------------------------------------------- Spritzer
+
+vec4 stain(float r, float R, float seed, vec3 base, float alpha) {
+	vec2 q = lp / max(R, 4.0);
+	float n = fbm(q * 2.6 + seed * 3.0);
+	float dn = (r - 1.0) * R + (n - 0.5) * R * 0.35;
+	float inside = 1.0 - smoothstep(-1.5, 1.5, dn);
+	float e = max(-dn, 0.0);
+	// Kaffeerand: am Rand sammelt sich der Farbstoff
+	float ring = exp(-e / (R * 0.06 + 1.0));
+	vec3 col;
+	float a;
+	if (look == 2) {
+		// nasser, glänzender Schmier mit Bläschen
+		float h = fbm(q * 5.0 + seed) * R * 0.06;
+		vec3 nrm = normalize(vec3(-dFdx(h), -dFdy(h), 1.0));
+		vec3 L = normalize(vec3(-0.45, -0.6, 0.75));
+		float spec = pow(clamp(dot(reflect(-L, nrm), vec3(0.0, 0.0, 1.0)), 0.0, 1.0), 30.0);
+		float w = worley(q * 6.0 + seed * 7.0);
+		float bub = (1.0 - smoothstep(0.1, 0.16, w)) * step(0.6, hash(floor(q * 6.0 + seed * 7.0)));
+		float bubr = exp(-abs(w - 0.13) * 60.0) * step(0.6, hash(floor(q * 6.0 + seed * 7.0)));
+		col = base * (0.55 + 0.5 * n) + base * ring * 0.6 + vec3(1.2) * spec * 0.5 + vec3(1.0) * bubr * 0.6;
+		a = inside * (0.32 + 0.35 * ring + 0.4 * spec + bub * 0.2);
+	} else {
+		// Farbwolke, die im Gel zerfließt, mit auskristallisierten Körnchen
+		float cloud = fbm(q * 3.5 + seed * 2.0 + TIME * 0.02);
+		vec2 gi = floor(q * 14.0 + seed);
+		vec2 gf = fract(q * 14.0 + seed) - 0.5;
+		float grain = step(0.86, hash(gi)) * exp(-dot(gf, gf) * 40.0);
+		col = base * (0.5 + 0.7 * cloud) + base * ring * 0.5 + mix(base, vec3(1.0), 0.6) * grain * 0.9;
+		a = inside * (0.18 + 0.3 * cloud + 0.35 * ring) + grain * inside * 0.6;
+		// weicher Hof: der Farbstoff diffundiert
+		a += exp(-max(dn, 0.0) / (R * 0.25 + 2.0)) * (1.0 - inside) * 0.12;
+	}
+	return vec4(col, clamp(a, 0.0, 1.0) * alpha);
+}
+
+// ---------------------------------------------------------------- Gefahrenzonen
+
+vec4 zone(float r, float R, vec3 base, float alpha) {
+	vec2 q = lp / max(R, 4.0);
+	float edge = exp(-abs(r - 1.0) * R / 2.5);
+	float inside = 1.0 - smoothstep(0.98, 1.02, r);
+	float waves = exp(-abs(fract(r * 1.0 - TIME * 0.35) - 0.5) * 30.0) + exp(-abs(fract(r * 1.0 - TIME * 0.35 + 0.33) - 0.5) * 30.0) * 0.6;
+	vec3 lite = base * 1.8;
+	vec3 col;
+	float a;
+	if (look == 2) {
+		// blubbernder Schleimtümpel
+		float n = fbm(q * 3.0 + vec2(TIME * 0.1, 0.0));
+		vec2 bq = q * 5.0 + vec2(0.0, TIME * 0.15);
+		vec2 bi = floor(bq);
+		vec2 bf = fract(bq) - 0.5;
+		float life = fract(TIME * 0.4 + hash(bi) * 7.0);
+		float br = 0.08 + 0.25 * life;
+		float bd = length(bf - (hash2(bi) - 0.5) * 0.4);
+		float bubble = exp(-abs(bd - br) * 70.0) * (1.0 - life) * step(0.45, hash(bi + 3.0));
+		col = base * (0.45 + 0.6 * n) + lite * bubble * 0.9 + lite * waves * 0.15;
+		a = inside * (0.18 + 0.15 * n + bubble * 0.6 + waves * 0.08);
+	} else {
+		// kristallines Ionenfeld: schimmerndes Wabengitter
+		vec2 h = q * 7.0;
+		vec2 hr = vec2(h.x + h.y * 0.57735, h.y * 1.1547);
+		vec2 hf = fract(hr) - 0.5;
+		float lat = exp(-abs(abs(hf.x) + abs(hf.y) * 0.0 - 0.5) * 40.0) + exp(-abs(abs(hf.y) - 0.5) * 40.0);
+		float shim = 0.5 + 0.5 * sin(TIME * 2.0 + hash(floor(hr)) * 6.28);
+		col = base * 0.6 + lite * lat * 0.35 * shim + lite * waves * 0.3;
+		a = inside * (0.1 + lat * 0.18 * shim + waves * 0.14);
+	}
+	col += lite * edge * 0.8;
+	a += edge * 0.55;
+	return vec4(col, clamp(a, 0.0, 1.0) * alpha);
+}
+
 // ---------------------------------------------------------------- Schalenrand
 
 vec4 glass_rim(float s, float rad, vec3 base, vec2 suv) {
@@ -230,6 +306,15 @@ void fragment() {
 			COLOR = colony(r, R, sd, COLOR.rgb) * vec4(1.0, 1.0, 1.0, COLOR.a);
 		} else {
 			COLOR = crystal(r, R, sd, COLOR.rgb, SCREEN_UV) * vec4(1.0, 1.0, 1.0, COLOR.a);
+		}
+	} else if (mode == 8.0 || mode == 9.0) {
+		float R = fract(UV.y + 0.0001) * 1000.0;
+		float seed = floor(UV.x / 4.0);
+		float r = UV.x - seed * 4.0;
+		if (mode == 8.0) {
+			COLOR = stain(r, R, fract(seed * 0.1373) * 10.0, COLOR.rgb, COLOR.a);
+		} else {
+			COLOR = zone(r, R, COLOR.rgb, COLOR.a);
 		}
 	} else if (mode == 7.0) {
 		float rad = fract(UV.y + 0.00001) * 10000.0;
