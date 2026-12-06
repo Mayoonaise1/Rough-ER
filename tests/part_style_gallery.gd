@@ -10,17 +10,42 @@ class Sample extends Node2D:
 	var st := 0
 	var anims := [0.0, 0.0, 0.0, 0.0, 0.0, 0.0]
 
+	var stoff := ShaderMaterial.new()
+
 	func _ready() -> void:
-		material = CellBody.material()
+		stoff.shader = preload("res://assets/shaders/teile_membran.gdshader")
+		material = stoff
+		stoff.set_shader_parameter("grund", d.color)
+		stoff.set_shader_parameter("variante", float(st - 1))
 
 	func _process(delta: float) -> void:
 		t += delta
 		queue_redraw()
 
 	func _draw() -> void:
-		PartArt.style = st
-		PartDraw.draw_cell(self, d, t, {"shadow": Vector2(5, 8), "organic": true, "anims": anims})
-		PartArt.style = 0
+		var pts := d.outline(t)
+		var radii := PackedFloat32Array()
+		for q in pts:
+			radii.append(q.length())
+		var axes := PackedVector4Array()
+		var colors := PackedVector4Array()
+		for teil in d.parts:
+			var id: String = teil["inst"]["id"]
+			if id == "nucleus":
+				continue
+			var pos := CellDesign.hex_to_px(teil["q"], teil["r"])
+			var dir := CellDesign.dir_vec(teil["rot"])
+			if id != "mito":
+				pos = PartArt.anchor(pts, pos, dir)
+			var col: Color = PartDB.PARTS[id]["col"]
+			axes.append(Vector4(pos.x, pos.y, dir.x, dir.y))
+			colors.append(Vector4(col.r, col.g, col.b, col.a))
+		stoff.set_shader_parameter("radien", radii)
+		stoff.set_shader_parameter("achsen", axes)
+		stoff.set_shader_parameter("farben", colors)
+		stoff.set_shader_parameter("phase", t)
+		stoff.set_shader_parameter("biss", anims[0])
+		draw_rect(Rect2(-108, -96, 216, 192), Color.WHITE)
 
 
 static func _design(arch: String, col: Color, parts: Array) -> CellDesign:
@@ -61,7 +86,7 @@ func _ready() -> void:
 	_label("Rough:ER   /   Zellteile", Vector2(48, 25), 27, muted)
 	for j in 2:
 		var offset := 800 * j
-		_label(["A   Fasergewebe", "B   Körniges Plasma"][j], Vector2(offset + 48, 80), 42, ink)
+		_label(["C   Fließende Membran", "D   Ausgezogene Membran"][j], Vector2(offset + 48, 80), 42, ink)
 		var sample := Sample.new()
 		sample.d = design
 		sample.st = j + 1
