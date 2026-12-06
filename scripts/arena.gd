@@ -84,6 +84,7 @@ func setup(p_main, p_info: Dictionary) -> void:
 		radius = 560.0
 	else:
 		radius = rng.randf_range(680.0, 820.0) * mag_k("radius")
+	LevelLook.variant = LevelLook.for_biome(biome)
 	bg = ParallaxField.new()
 	bg.z_index = -20
 	add_child(bg)

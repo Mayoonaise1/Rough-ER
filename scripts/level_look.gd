@@ -1,8 +1,17 @@
 class_name LevelLook
-## Shader-Look des Levels (Nährboden, Hindernisse, Schalenrand).
-## Vorschlagsphase: 1 = Gel & Kristall, 2 = Biofilm & Kolonie, 0 = alter Look.
+## Shader-Look des Levels (Nährboden, Hindernisse, Schalenrand). Jedes Biom wählt seinen Look
+## über den Schlüssel "look" in PartDB.BIOMES: 1 = Gel & Kristall, 2 = Biofilm & Kolonie, 0 = alter Look.
 
-static var variant := 0
+## Look der aktuellen Probe (setzt die Arena beim Aufbau)
+static var variant := 1
+## Zum Testen: >= 0 erzwingt einen Look für alle Biome
+static var force := -1
+
+
+static func for_biome(biome: Dictionary) -> int:
+	if force >= 0:
+		return force
+	return int(biome.get("look", 1))
 
 static var _mat: ShaderMaterial = null
 

@@ -11,12 +11,14 @@ var t := 0.0
 var focus_override = null
 var agar: Node2D = null
 var agar_mat: ShaderMaterial = null
+var look := 1
 const AGAR_SHADER := preload("res://assets/shaders/agar.gdshader")
 
 
 func setup(biome: Dictionary, fg: bool, seed_val: int) -> void:
 	foreground = fg
 	bg_col = biome["bg"]
+	look = LevelLook.for_biome(biome)
 	var rng := RandomNumberGenerator.new()
 	rng.seed = seed_val
 	var pal: Array = biome["pal"]
@@ -28,7 +30,7 @@ func setup(biome: Dictionary, fg: bool, seed_val: int) -> void:
 		agar_mat.shader = AGAR_SHADER
 		agar_mat.set_shader_parameter("base_col", bg_col)
 		agar_mat.set_shader_parameter("tint_col", (pal[0] as Color))
-		agar_mat.set_shader_parameter("look", LevelLook.variant)
+		agar_mat.set_shader_parameter("look", look)
 		agar.material = agar_mat
 		agar.draw.connect(func(): agar.draw_rect(Rect2(-3000, -2000, 6000, 4000), Color.WHITE))
 		add_child(agar)
@@ -73,7 +75,7 @@ func _draw() -> void:
 		agar.position = focus
 		agar_mat.set_shader_parameter("cam", focus)
 		agar.queue_redraw()
-	if not foreground and LevelLook.variant == 0:
+	if not foreground and look == 0:
 		# Lichtstrahlen von oben (Kaustik-Look)
 		for i in 5:
 			var x: float = fposmod(i * 640.0 - focus.x * 0.05 + sin(t * 0.2 + i) * 80.0, 3200.0) - 1600.0
@@ -99,7 +101,7 @@ func _draw() -> void:
 					else:
 						Vis.blob(self, pos, r, Color(c.r, c.g, c.b, alpha * 3.0))
 				"cellish":
-					if LevelLook.variant != 0:
+					if look != 0:
 						continue
 					# entfernte, leicht unscharfe Zellen
 					Vis.blob(self, pos, r * 1.6, Color(c.r, c.g, c.b, alpha * 1.2))

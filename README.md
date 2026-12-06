@@ -184,6 +184,9 @@ Engine: **Godot 4.7** (GDScript), Ziel: **Windows-Anwendung (.exe)**.
   - **Membranen:** dichter Fresnel-Saum, Zytoplasma-Körnchen, Farbhof, weicher Kontaktschatten und Glanzpunkt.
   - **Weitere Elemente:** Hindernisse mit weichem Schatten, Verlauf und Glanz. Funken und Spritzer werden als weiche, leuchtende Partikel gezeichnet.
   - **Level-Look:** Im Level verschmelzen die Bauteile mit der Zelle. Organellen schimmern als weiche Leuchtflecken, Anhänge wachsen aus der Membran, die Farben ziehen zur Zellfarbe. Der Editor zeigt die Teile weiterhin klar abgegrenzt.
+  - **Level-Shader:** Nährboden, Hindernisse und Schalenrand werden pro Pixel berechnet, in zwei Looks, die sich zwischen den Biomen abwechseln (Schlüssel `look` in `PartDB.BIOMES`):
+    - **Gel & Kristall** (Thermalschlot, Eismeer, Urozean-Kern): klares Gel mit wandernden Lichtnetzen und Schwebeteilchen, facettierte Kristalle, die den Hintergrund echt brechen, Glaswand mit Lichtstreifen und Farbsaum.
+    - **Biofilm & Kolonie** (Ursuppe, Säuresumpf, Wirtsblutbahn): Schleimschicht mit Fasernetz und schemenhaften Zellresten, knollige, porige Bakterienkolonien mit Wachstumsringen und feuchtem Glanz, nasser Meniskus mit Kondenströpfchen.
   - **Zell-Shader:** Im Level wird jeder Zellkörper pro Pixel berechnet: durchscheinendes Plasma mit seidigen Schlieren, gewölbtes Licht mit Glanz, schillernde Membran mit weichem Hof. Zellkern und Organellen sind gemaserte, glänzende Bläschen, Scheinfüßchen fließen als Plasmalappen aus. Alle Zellen teilen sich ein Material: Farbe, Größe und Art stecken in den Vertexdaten, damit Godot die Zeichenaufrufe bündeln kann. Die Fresszelle des Endbosses hat einen eigenen, noch detaillierteren Shader. Medikamente bleiben glänzende, undurchsichtige Tabletten.
   - **Phage:** langgestreckter, facettierter Kopf mit Kragen und sichtbarer DNA-Spirale. So unterscheidet sie sich klar vom runden Sechseck-Kapsid des Virus.
   - **Bestehende Basis:** HDR-Glow, mehrschichtige Parallaxe, Lichtstrahlen und wabernde Membranen.
@@ -199,6 +202,7 @@ scripts/
   cell_design.gd       Bauplan einer Zelle (Hex-Raster), Werte, Tempo je Richtung
   cell.gd              Lebende Zelle: Bewegung, Waffen, Schaden, Status, KI
   part_draw.gd         Prozedurale Grafik für Teile und Zellen
+  level_look.gd        Level-Look je Biom, Zeichenhilfen für Hindernisse und Schalenrand
   cell_body.gd         Zeichenhilfe für den Zell-Shader: ein Material für alle Zellen, Daten in den Vertices
   arena.gd             Petrischale: Wellen, Bosse, Beute, Brutschrank
   lab_table.gd         Labortisch: Wahl der nächsten Probe
@@ -219,7 +223,8 @@ scripts/
   hud.gd, fx_layer.gd, parallax_field.gd, projectile.gd, pickup.gd, interactable.gd, cell_preview.gd
 assets/shaders/        agar.gdshader (Nährboden), post.gdshader (Okular-Nachbearbeitung),
                       macrophage.gdshader (Fresszelle des Endbosses, pro Pixel gerendert),
-                      cell_body.gdshader (gemeinsamer Zell-Shader für alle Zellen im Level)
+                      cell_body.gdshader (gemeinsamer Zell-Shader für alle Zellen im Level),
+                      terrain.gdshader (Hindernisse und Schalenrand, zwei Level-Looks)
 assets/fonts/          Exo 2 (OFL)
 tools/make_icon.tscn   Rendert icon.png mit dem Zeichencode des Spiels; icon.ico (Windows) entsteht daraus
 icon.png, icon.ico     Spiel- und Exe-Icon: die Bakterie im Level-Look in der Petrischale
@@ -265,6 +270,6 @@ Spore-Kreativität trifft Dead-Cells-Tempo. Jeder Lauf beginnt mit einer simplen
 godot --path . res://tests/autoplay.tscn -- <ausgabeordner>
 ```
 
-Mit `-- <ausgabeordner> e6` läuft nur der kurze Abschnitt zu Phage, Stammbaum, Nachfahren, Sporenkapsel und Zellcodes, mit `e7` nur Endosymbiose, Kolonie, Vielzelligkeit, Mutationsfehler und Kaperer-Phagen, mit `e8` nur die fünf Medikamenten-Bosse (zuerst als Galerie) und der Tab-Schutz, mit `gal` nur die Galerie, mit `form` die neuen Gegner und Teile aus dem Designpaket (Galerien, Kämpfe gegen Grund- und Eliteform, Spielzellen mit den drei Zellformen). Mit `neu` laufen Zellformwahl, Editor-Kacheln, Mutationsstation, Archetypen im Editor- und Level-Look, Boss-Vorschau sowie Speichern und Fortsetzen. Mit `immun` laufen der Unfall nach dem Kern-Boss, alle vier Phasen des Endbosses, Durchbruch, Flucht und Siegbild, vorher eine Stichprobe zur Boss-Verteilung. Mit `zellen` entstehen eine Galerie aller Zellarten im Shader-Look und ein Kampfbild, mit `fresszelle` Nahaufnahmen der Fresszelle und der Granulozyten (Ruhe, Fangarme, offene Falte, Kerben, normaler Zoom), um ihren Shader-Look zu prüfen. Mit `level` entstehen Vergleichsbilder des Level-Looks (bisher, Vorschlag A, Vorschlag B) in drei Biomen. Mit `look` entsteht das ursprüngliche Vorschaubild zum Level-Look (`tests/cell_look_preview.gd`).
+Mit `-- <ausgabeordner> e6` läuft nur der kurze Abschnitt zu Phage, Stammbaum, Nachfahren, Sporenkapsel und Zellcodes, mit `e7` nur Endosymbiose, Kolonie, Vielzelligkeit, Mutationsfehler und Kaperer-Phagen, mit `e8` nur die fünf Medikamenten-Bosse (zuerst als Galerie) und der Tab-Schutz, mit `gal` nur die Galerie, mit `form` die neuen Gegner und Teile aus dem Designpaket (Galerien, Kämpfe gegen Grund- und Eliteform, Spielzellen mit den drei Zellformen). Mit `neu` laufen Zellformwahl, Editor-Kacheln, Mutationsstation, Archetypen im Editor- und Level-Look, Boss-Vorschau sowie Speichern und Fortsetzen. Mit `immun` laufen der Unfall nach dem Kern-Boss, alle vier Phasen des Endbosses, Durchbruch, Flucht und Siegbild, vorher eine Stichprobe zur Boss-Verteilung. Mit `zellen` entstehen eine Galerie aller Zellarten im Shader-Look und ein Kampfbild, mit `fresszelle` Nahaufnahmen der Fresszelle und der Granulozyten (Ruhe, Fangarme, offene Falte, Kerben, normaler Zoom), um ihren Shader-Look zu prüfen. Mit `level` entsteht je Biom ein Bild mit seinem Level-Look. Mit `look` entsteht das ursprüngliche Vorschaubild zum Level-Look (`tests/cell_look_preview.gd`).
 
 Der Testordner ist vom Windows-Export ausgeschlossen.

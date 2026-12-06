@@ -70,28 +70,10 @@ func _run() -> void:
 		get_tree().quit()
 		return
 	if only == "level":
+		# jedes Biom mit seinem Look; mit "level_alle" zusätzlich beide Looks in jedem Biom
 		Run.autopilot = false
-		for v in [0, 1, 2]:
-			LevelLook.variant = v
-			for b in ["ursuppe", "schlot", "blut"]:
-				main.start_run("amoebe", "pfeil")
-				await wait(0.3)
-				main._enter_room({"type": "combat", "biome": b, "segment": 1, "room_index": 1})
-				await wait(2.5)
-				var a = main.arena
-				var far = null
-				for o in a.obstacles:
-					if far == null or (o["pos"] as Vector2).length() > (far["pos"] as Vector2).length():
-						far = o
-				var spot: Vector2 = Vector2(0, -a.radius + 300.0)
-				if far != null:
-					spot = (far["pos"] as Vector2).normalized() * (a.radius - 330.0)
-				a.player.position = spot
-				for c in a.cells:
-					if c != a.player:
-						c.set_physics_process(false)
-				await wait(1.2)
-				await shot("v%d_%s" % [v, b])
+		for b in ["ursuppe", "schlot", "eis", "saeure", "blut", "kern"]:
+			await _level_shot(b)
 		print("AUTOTEST FERTIG")
 		get_tree().quit()
 		return
@@ -1101,3 +1083,24 @@ func _fresszelle() -> void:
 		im.neus[i].position = im.mac.position + Vector2(-330 + i * 90, 230 + i * 40)
 	a.camera.position = im.mac.position + Vector2(-280, 230)
 	await shot("granulozyten_nah")
+
+
+func _level_shot(b: String) -> void:
+	main.start_run("amoebe", "pfeil")
+	await wait(0.3)
+	main._enter_room({"type": "combat", "biome": b, "segment": int(PartDB.BIOMES[b]["seg"]), "room_index": 1})
+	await wait(2.5)
+	var a = main.arena
+	var far = null
+	for o in a.obstacles:
+		if far == null or (o["pos"] as Vector2).length() > (far["pos"] as Vector2).length():
+			far = o
+	var spot: Vector2 = Vector2(0, -a.radius + 300.0)
+	if far != null:
+		spot = (far["pos"] as Vector2).normalized() * (a.radius - 330.0)
+	a.player.position = spot
+	for c in a.cells:
+		if c != a.player:
+			c.set_physics_process(false)
+	await wait(1.2)
+	await shot("look%d_%s" % [LevelLook.variant, b])

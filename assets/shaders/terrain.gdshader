@@ -100,7 +100,7 @@ vec4 crystal(float r, float R, float seed, vec3 base, vec2 suv) {
 	// helle Facettenkanten, an manchen Stellen funkelnd
 	float edge = 1.0 - smoothstep(0.0, 0.035, v.y);
 	col += lite * edge * (0.22 + 0.3 * diff);
-	col += vec3(1.6, 1.65, 1.7) * spec * 1.1;
+	col += vec3(1.3, 1.35, 1.4) * spec * 0.45;
 	float tw = pow(hash(v.zw + floor(TIME * 1.5)), 30.0);
 	col += vec3(1.8) * tw * exp(-v.x * v.x * 40.0) * 0.6;
 	// Außenkante mit Farbsaum (Dispersion)
