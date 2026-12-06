@@ -21,6 +21,7 @@ var cells: Array = []
 var player: Cell = null
 var camera: Camera2D
 var bg: ParallaxField
+var terrain: Node2D = null
 var fg: ParallaxField
 var fx: FxLayer
 var ents: Node2D
@@ -87,6 +88,12 @@ func setup(p_main, p_info: Dictionary) -> void:
 	bg.z_index = -20
 	add_child(bg)
 	bg.setup(biome, false, rng.randi())
+	if LevelLook.variant != 0 and typ != "immun":
+		# Hindernisse und Schalenrand im Shader-Look
+		terrain = Node2D.new()
+		terrain.material = LevelLook.material()
+		terrain.draw.connect(_draw_terrain)
+		add_child(terrain)
 	ents = Node2D.new()
 	add_child(ents)
 	fx = FxLayer.new()
@@ -1295,6 +1302,11 @@ func _draw() -> void:
 	draw_set_transform(slide, 0.0, Vector2.ONE)
 	# Außerhalb der Schale: dunkler Labortisch
 	draw_arc(Vector2.ZERO, radius + 1000.0, 0, TAU, 160, Color(0.015, 0.02, 0.03), 1900.0)
+	if terrain != null:
+		terrain.position = slide
+		terrain.queue_redraw()
+		draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
+		return
 	# Glasrand der Petrischale
 	var wc: Color = biome["wall"]
 	draw_arc(Vector2.ZERO, radius + 22.0, 0, TAU, 160, Color(0.75, 0.88, 0.95, 0.10), 40.0, true)
@@ -1327,6 +1339,22 @@ func _draw() -> void:
 		Vis.blob(self, op + Vector2(-r * 0.3, -r * 0.35), r * 0.45, Color(1.0, 1.0, 1.0, 0.12))
 		draw_polyline(PartDraw.closed(body), Color(c2.r, c2.g, c2.b, 0.35).lightened(0.4), 6.0, true)
 		draw_polyline(PartDraw.closed(body), PartDraw.glow(c2.lightened(0.45), 1.2), 2.0, true)
+
+
+func _draw_terrain() -> void:
+	var wc: Color = biome["wall"]
+	LevelLook.rim(terrain, radius, wc.lightened(0.2))
+	var i := 0
+	for o in obstacles:
+		var op: Vector2 = o["pos"]
+		var r: float = o["r"]
+		Vis.blob_ellipse(terrain, op + Vector2(14, 22), r * 1.5, r * 1.35, Color(0, 0, 0, 0.45))
+		var src: PackedVector2Array = o["pts"]
+		var pts := PackedVector2Array()
+		for k in src.size():
+			pts.append(src[k] * (1.0 + sin(t * 0.8 + k) * 0.006))
+		LevelLook.obstacle(terrain, op, pts, (o["c"] as Color).lightened(0.25), 17 + i * 13)
+		i += 1
 
 
 # ------------------------------------------------------------------ Der Unfall

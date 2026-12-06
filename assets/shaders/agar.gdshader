@@ -6,6 +6,8 @@ uniform vec4 base_col : source_color = vec4(0.02, 0.1, 0.12, 1.0);
 uniform vec4 tint_col : source_color = vec4(0.2, 0.6, 0.55, 1.0);
 uniform float parallax = 0.15;
 uniform vec2 cam = vec2(0.0);
+// 0 = alter Look, 1 = Gel & Kristall (Lichtnetz, Schwebeteilchen), 2 = Biofilm (Fasern, Zellschatten)
+uniform int look = 0;
 
 varying vec2 wpos;
 
@@ -50,7 +52,80 @@ float worley(vec2 p, float tm) {
 	return d;
 }
 
+// Wasser-Kaustik: scharfe, wandernde Lichtlinien wie am Grund einer flachen Schale
+float caustic(vec2 uv, float tm) {
+	vec2 p = mod(uv * 6.2831, 6.2831) - 250.0;
+	vec2 i = p;
+	float c = 1.0;
+	float inten = 0.005;
+	for (int n = 0; n < 4; n++) {
+		float t = tm * (1.0 - (3.5 / float(n + 1)));
+		i = p + vec2(cos(t - i.x) + sin(t + i.y), sin(t - i.y) + cos(t + i.x));
+		c += 1.0 / length(vec2(p.x / (sin(i.x + t) / inten), p.y / (cos(i.y + t) / inten)));
+	}
+	c /= 4.0;
+	c = 1.17 - pow(c, 1.4);
+	return clamp(pow(abs(c), 8.0), 0.0, 1.0);
+}
+
+vec3 look_gel(vec2 p) {
+	float n = fbm(p * 0.0018 + vec2(TIME * 0.005, 0.0));
+	vec3 col = base_col.rgb * (0.65 + 0.7 * n);
+	// Lichtnetz in zwei Tiefen, leicht farbig aufgespalten
+	vec2 uv = p * 0.00055;
+	float tm = TIME * 0.12;
+	float cr = caustic(uv, tm);
+	float cg = caustic(uv + vec2(0.0035, 0.0), tm);
+	float cb = caustic(uv + vec2(0.007, 0.0), tm);
+	vec3 cc = vec3(cr, cg, cb);
+	float deep = caustic(uv * 0.55 + 3.1, tm * 0.7);
+	col += mix(tint_col.rgb, vec3(0.9, 1.0, 1.0), 0.3) * cc * 0.32 * (0.6 + 0.8 * n);
+	col += tint_col.rgb * deep * 0.1;
+	// Schwebeteilchen in verschiedenen Tiefen (unscharf)
+	for (int k = 0; k < 2; k++) {
+		float sc = k == 0 ? 0.012 : 0.03;
+		vec2 g = p * sc + vec2(TIME * 0.05 * float(k + 1), 0.0);
+		vec2 gi = floor(g);
+		vec2 gf = fract(g) - 0.5;
+		vec2 o = (vec2(hash(gi), hash(gi + 7.7)) - 0.5) * 0.6;
+		float d = length(gf - o);
+		float on = step(0.82, hash(gi + 3.3));
+		col += mix(tint_col.rgb, vec3(1.0), 0.5) * on * exp(-d * d * (k == 0 ? 60.0 : 300.0)) * (k == 0 ? 0.08 : 0.15);
+	}
+	return col;
+}
+
+float ridge(vec2 p) {
+	return 1.0 - abs(fbm(p) * 2.0 - 1.0);
+}
+
+vec3 look_film(vec2 p) {
+	float tm = TIME * 0.02;
+	vec2 w = p * 0.003 + vec2(fbm(p * 0.002 + tm), fbm(p * 0.002 - tm + 4.0)) * 1.5;
+	float n = fbm(w);
+	vec3 col = base_col.rgb * (0.6 + 0.8 * n);
+	// Fasernetz der Schleimmatrix
+	float f1 = pow(ridge(w * 1.6 + 2.0), 10.0);
+	float f2 = pow(ridge(w * 3.4 + 7.0), 14.0);
+	col += mix(tint_col.rgb, vec3(0.9, 0.95, 0.85), 0.3) * (f1 * 0.1 + f2 * 0.06);
+	// abgestorbene Zellen tief im Film: unscharfe Ringe mit hellerem Kern
+	float c1 = worley(p * 0.0035, TIME * 0.05);
+	float ring = exp(-abs(c1 - 0.32) * 18.0);
+	col += tint_col.rgb * (ring * 0.05 + exp(-c1 * c1 * 30.0) * 0.04);
+	// feuchter Schimmer
+	float sh = pow(fbm(w * 2.5 + 11.0), 4.0);
+	col += vec3(0.8, 0.95, 1.0) * sh * 0.05;
+	return col;
+}
+
 void fragment() {
+	if (look == 1 || look == 2) {
+		vec2 pl = wpos - cam * parallax;
+		vec3 c2 = look == 1 ? look_gel(pl) : look_film(pl);
+		vec2 suv2 = SCREEN_UV - 0.5;
+		c2 *= 1.0 + 0.35 * (1.0 - smoothstep(0.0, 0.7, length(suv2)));
+		COLOR = vec4(c2, 1.0);
+	} else {
 	// Weltposition mit Parallaxe: der Agar liegt "tiefer" als die Zellen
 	vec2 p = wpos - cam * parallax;
 	float n = fbm(p * 0.0022 + vec2(TIME * 0.006, 0.0));
@@ -67,4 +142,5 @@ void fragment() {
 	vec2 suv = SCREEN_UV - 0.5;
 	col *= 1.0 + 0.35 * (1.0 - smoothstep(0.0, 0.7, length(suv)));
 	COLOR = vec4(col, 1.0);
+}
 }

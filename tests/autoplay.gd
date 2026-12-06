@@ -69,6 +69,32 @@ func _run() -> void:
 		print("AUTOTEST FERTIG")
 		get_tree().quit()
 		return
+	if only == "level":
+		Run.autopilot = false
+		for v in [0, 1, 2]:
+			LevelLook.variant = v
+			for b in ["ursuppe", "schlot", "blut"]:
+				main.start_run("amoebe", "pfeil")
+				await wait(0.3)
+				main._enter_room({"type": "combat", "biome": b, "segment": 1, "room_index": 1})
+				await wait(2.5)
+				var a = main.arena
+				var far = null
+				for o in a.obstacles:
+					if far == null or (o["pos"] as Vector2).length() > (far["pos"] as Vector2).length():
+						far = o
+				var spot: Vector2 = Vector2(0, -a.radius + 300.0)
+				if far != null:
+					spot = (far["pos"] as Vector2).normalized() * (a.radius - 330.0)
+				a.player.position = spot
+				for c in a.cells:
+					if c != a.player:
+						c.set_physics_process(false)
+				await wait(1.2)
+				await shot("v%d_%s" % [v, b])
+		print("AUTOTEST FERTIG")
+		get_tree().quit()
+		return
 	if only == "zellen":
 		var zg := CanvasLayer.new()
 		zg.layer = 60
