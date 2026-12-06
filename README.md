@@ -193,8 +193,8 @@ scripts/
   hud.gd, fx_layer.gd, parallax_field.gd, projectile.gd, pickup.gd, interactable.gd, cell_preview.gd
 assets/shaders/        agar.gdshader (Nährboden), post.gdshader (Okular-Nachbearbeitung)
 assets/fonts/          Exo 2 (OFL)
- tools/make_icon.tscn  Rendert icon.png mit dem Zeichencode des Spiels; icon.ico (Windows) entsteht daraus
- icon.png, icon.ico     Spiel- und Exe-Icon: die Bakterie im Level-Look in der Petrischale
+tools/make_icon.tscn   Rendert icon.png mit dem Zeichencode des Spiels; icon.ico (Windows) entsteht daraus
+icon.png, icon.ico     Spiel- und Exe-Icon: die Bakterie im Level-Look in der Petrischale
 ```
 
 **Neue Teile hinzufügen:** Einen Eintrag in `PARTS` in `scripts/part_db.gd` ergänzen. Waffentypen: `spike`, `melee`, `shooter`, `pulse`, `aura`, `spawner`, `dash`. Werte-Schlüssel stehen in `STAT_NAMES`. Für eine eigene Optik eine `shape` in `part_draw.gd` anlegen.
