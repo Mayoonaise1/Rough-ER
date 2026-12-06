@@ -891,11 +891,15 @@ func _immun() -> void:
 	Run.autopilot = true
 	await _wm(12.0)
 	print("Phase 1: Zugriffe %d · Fehlgriffe %d · getroffen %d · Boss %.0f/%.0f · Spieler %.0f" % [im.grabs, im.misses, im.caught, im.mac.hp, im.mac.max_hp, main.arena.player.hp if is_instance_valid(main.arena.player) else -1.0])
-	# Zugriff zeigen
+	# Zugriff zeigen: Spielzelle vor die Fresszelle, Zugriff auslösen
+	Run.autopilot = false
 	for i in 30:
-		if im.m_state == "reach":
+		if im.m_state in ["crawl", "rest"]:
 			break
 		await _wm(0.1)
+	main.arena.player.position = im.mac.position + Vector2(0, 330)
+	main.arena.player.vel = Vector2.ZERO
+	im._start_reach(main.arena.player)
 	await _wm(0.62)
 	await shot("zugriff_arme")
 	# spät seitlich ausbrechen
@@ -918,6 +922,7 @@ func _immun() -> void:
 	var hp1: float = im.mac.hp
 	pl.deal(im.mac, 40.0, {"contact": true, "at": im.mac.position - Vector2.from_angle(im.fold_dir) * im.MAC_R})
 	print("Treffer Falte: %.0f -> %.0f · Treffer Rückseite: %.0f -> %.0f" % [hp0, hp1, hp1, im.mac.hp])
+	Run.autopilot = true
 	await _wm(0.1)
 	await shot("goldene_falte_offen")
 	main.arena.player.hp = main.arena.player.max_hp
