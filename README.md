@@ -119,7 +119,17 @@ Engine: **Godot 4.7** (GDScript), Ziel: **Windows-Anwendung (.exe)**.
 - **9 Gegnerrollen** mit eigenem Verhalten (die neunte, die Kaperer-Phage, ist oben beschrieben): **Rammer** (Sturmangriff mit Stachel und Frontpanzer), **Scharfschütze** (hält Abstand und zeigt seinen Schuss lange als Laserlinie an), **Schwärmer** (kleine, schnelle Gruppen), **Teiler** (spaltet sich beim Tod zweimal), **Panzer** (dicker Frontschild, also flankieren), **Heiler** (grüner Rand, heilt Verbündete in der Nähe, zuerst ausschalten), **Fänger** (Schüsse ziehen dich heran) und **Minenleger** (legt blinkende Minen, die bei Annäherung explodieren).
 - **Biom-Varianten:** Jedes Nährmedium mischt die Rollen anders und verändert sie. Thermo-Gegner haben Dornen und Chitin, Kryo-Gegner weichen aus, Säure-Gegner vergiften, Blut-Gegner haben Lebensraub, Ur-Gegner sind gepanzert.
 - **6 handgemachte Bosse mit 3 Phasen:** Ur-Amöbe (Schwärme, Teilzellen, Fressrausch), Schlotwurm (Rammen, glühende Minen, sprengt seinen Panzer ab), Frostdiatomee (Eis-Novas, Fänger, Eissturm), Prionenkönigin (Teiler, Säureminen, Regeneration), Makrophage (Heiler, Fangschüsse, Fressrausch) und Der Erste (alles zusammen). Novas werden mit einem gelben Ring angekündigt. Champions (siegreiche Zellen) können weiterhin an Stelle des Bosses erscheinen.
-- **Medikamenten-Bosse:** In etwa 40 % der Bossräume dosiert die Laborantin statt eines Bosses ein Medikament in die Probe. Jedes Medikament ist ein fremdartiges, leuchtendes Mikro-Wesen im Stil der Zellen (durchscheinend, mit Zelleinschlüssen). Es hat ein eigenes Angriffsmuster mit klarer Vorwarnung und einer Lücke, die man lesen lernt. Medikamente haben 1,5-faches Leben.
+- **Wer wartet in der auffälligen Probe?**
+
+  | Abschnitt | Biom-Boss | Medikament | Champion |
+  |---|---|---|---|
+  | 1 | 50 % | 50 % | – |
+  | 2 | etwa 45 % | etwa 45 % | 12 % |
+  | 3 | Rest | garantiert, falls noch keins kam, sonst 50 % | 12 % |
+  | 4 (Kern) | Rest | 30 % | 30 % |
+
+  In jedem Lauf begegnet dir so mindestens ein Medikament, und keins kommt in einem Lauf doppelt.
+- **Medikamenten-Bosse:** Statt eines Bosses dosiert die Laborantin ein Medikament in die Probe. Jedes Medikament ist ein fremdartiges, leuchtendes Mikro-Wesen im Stil der Zellen (durchscheinend, mit Zelleinschlüssen). Es hat ein eigenes Angriffsmuster mit klarer Vorwarnung und einer Lücke, die man lesen lernt. Medikamente haben 1,5-faches Leben.
 
   | Medikament | Gestalt und Muster | Besonderheit |
   |---|---|---|
@@ -130,6 +140,19 @@ Engine: **Godot 4.7** (GDScript), Ziel: **Windows-Anwendung (.exe)**.
   | Cortison | **Wabenfestung:** Goldene Sechseckplatten umschließen einen magentafarbenen Kern. Gepanzert nimmt sie nur 15 % Schaden. Schwärmen die Platten zur Schalenwand aus, liegt der Kern frei (160 % Schaden), bis der Panzer zurückkehrt. | Heilt und stärkt regelmäßig ihre Begleiter. |
 
   Jedes Medikament hinterlässt eine Notiz im Laborjournal.
+- **Endboss „Die letzte Schleuse“: das Immunsystem der forschenden Person.**
+  - **Der Unfall:** Nach dem Kern-Boss endet die Musik. Der Glasrand kippt langsam, außerhalb des Fokus rutscht der Objektträger, es knackt, ein Riss erscheint, und ein dunkler Blutstropfen berührt ihn. Wer zum Riss schwimmt, wird über die Kante gezogen.
+  - **Die Gefäßgabel:** Unten der Zulauf, in der Mitte die Gewebezunge mit zwei Strömungsästen, oben die Kammer mit der Schleuse zum Auslauf. Rote Blutkörperchen treiben unscharf in der Tiefe, die Wände pulsieren mit dem Herzschlag.
+  - **Ankunft:** Nach dem ersten Herzschlag kommen beim zweiten die Blutkörperchen. Beim dritten löst sich die Fresszelle von der Wand, dann erscheint der Titel.
+  - **Die Fresszelle:** etwa drei Pfeilzelllängen breit, milchig durchscheinend, mit violettem Kern. Vor einem Zugriff fließt ihr Inneres in zwei stumpfe Arme. Der erste zielt auf deine Position, der zweite leicht voraus und folgt frühem Ausweichen. Nach 0,8 Sekunden schließen beide. Ein Zugriff kostet 24 % deines Lebens.
+  - **Die goldene Falte:** Nur nach einem Fehlgriff liegt an der hinteren Flanke, auf der Seite deines Ausbruchs, die goldene Membranfalte für 1,4 Sekunden frei. Nur dort nimmt die Fresszelle Schaden, alles andere prallt ab. Gift wirkt nur bei offener Falte.
+  - **Phasen:**
+    1. **Der erste Griff** (100–70 %): nur die Fresszelle.
+    2. **Die Treibjagd** (70–40 %): zwei Granulozyten mit gelapptem violettem Kern. Der Verfolger folgt deiner Schwimmspur und verdichtet vor dem Vorstoß den Kern. Der Abfänger läuft außen um die Gewebezunge und bremst an der Gabelung, auf die du zuhältst. Packt die Fresszelle den Verfolger, bleibt die Falte 2 Sekunden offen.
+    3. **Das Serum** (40–15 %): Ein Schatten zieht über das Okular, ein Kolben klickt. Goldene Y-Antikörper kommen in zwei Wellen durch beide Äste, 0,9 Sekunden versetzt. Jedes Y haftet an dir. Beim dritten wirst du langsamer, und der Verfolger stößt vor.
+    4. **Die letzte Schleuse** (ab 15 %): Die Fresszelle verkeilt sich im Auslauf. Ihre Falte trägt drei Kerben zu je 100 Strukturpunkten. In sechs Herzschlägen greift sie beim zweiten, vierten und sechsten zu, nach jedem Fehlgriff ist die Falte 1,2 Sekunden offen. Bleiben Kerben übrig, zieht sich die Kammer zusammen (18 % Schaden, in den Ästen bist du sicher), und die sechs Schläge beginnen neu.
+  - **Der letzte Moment:** Bricht die letzte Kerbe, lösen sich die Arme von der Wand, die Musik verstummt, und der Auslauf bleibt einen langen Herzschlag offen. Wer hindurchschwimmt, entkommt. Über der leeren Petrischale fährt das Mikroskop ein letztes Mal scharf. Wer stattdessen noch einmal zubeißt oder zu lange wartet, wird eingeschlossen; eine Kerbe wächst halb nach.
+  - Alle Werte sind erste, noch ungetestete Entwurfswerte.
 - **Gegner aus dem Designpaket:** drei neue Gegnerrollen mit eigener Gestalt und eigenem Angriffsmuster. Als Elite erscheinen sie in einer stärkeren Variante.
 
   | Gegner | Elite | Muster |
@@ -189,6 +212,7 @@ scripts/
   drug_ai.gd           Angriffsmuster der Medikamenten-Bosse
   form_draw.gd         Gestalt der Gegner aus dem Designpaket (Zangengleiter, Stachelzyste, Perlenschnur)
   form_ai.gd           Angriffsmuster dieser Gegner und ihrer Elitevarianten
+  immune_fight.gd      Endboss: Gefäßgabel, Fresszelle, Granulozyten, Serum, Herzschläge
   vis.gd               Weiche Texturen (Blobs, Bokeh) für Partikel und Schatten
   hud.gd, fx_layer.gd, parallax_field.gd, projectile.gd, pickup.gd, interactable.gd, cell_preview.gd
 assets/shaders/        agar.gdshader (Nährboden), post.gdshader (Okular-Nachbearbeitung)
@@ -237,6 +261,6 @@ Spore-Kreativität trifft Dead-Cells-Tempo. Jeder Lauf beginnt mit einer simplen
 godot --path . res://tests/autoplay.tscn -- <ausgabeordner>
 ```
 
-Mit `-- <ausgabeordner> e6` läuft nur der kurze Abschnitt zu Phage, Stammbaum, Nachfahren, Sporenkapsel und Zellcodes, mit `e7` nur Endosymbiose, Kolonie, Vielzelligkeit, Mutationsfehler und Kaperer-Phagen, mit `e8` nur die fünf Medikamenten-Bosse (zuerst als Galerie) und der Tab-Schutz, mit `gal` nur die Galerie, mit `form` die neuen Gegner und Teile aus dem Designpaket (Galerien, Kämpfe gegen Grund- und Eliteform, Spielzellen mit den drei Zellformen). Mit `neu` laufen Zellformwahl, Editor-Kacheln, Mutationsstation, Archetypen im Editor- und Level-Look, Boss-Vorschau sowie Speichern und Fortsetzen. Mit `look` entsteht das ursprüngliche Vorschaubild zum Level-Look (`tests/cell_look_preview.gd`).
+Mit `-- <ausgabeordner> e6` läuft nur der kurze Abschnitt zu Phage, Stammbaum, Nachfahren, Sporenkapsel und Zellcodes, mit `e7` nur Endosymbiose, Kolonie, Vielzelligkeit, Mutationsfehler und Kaperer-Phagen, mit `e8` nur die fünf Medikamenten-Bosse (zuerst als Galerie) und der Tab-Schutz, mit `gal` nur die Galerie, mit `form` die neuen Gegner und Teile aus dem Designpaket (Galerien, Kämpfe gegen Grund- und Eliteform, Spielzellen mit den drei Zellformen). Mit `neu` laufen Zellformwahl, Editor-Kacheln, Mutationsstation, Archetypen im Editor- und Level-Look, Boss-Vorschau sowie Speichern und Fortsetzen. Mit `immun` laufen der Unfall nach dem Kern-Boss, alle vier Phasen des Endbosses, Durchbruch, Flucht und Siegbild, vorher eine Stichprobe zur Boss-Verteilung. Mit `look` entsteht das ursprüngliche Vorschaubild zum Level-Look (`tests/cell_look_preview.gd`).
 
 Der Testordner ist vom Windows-Export ausgeschlossen.

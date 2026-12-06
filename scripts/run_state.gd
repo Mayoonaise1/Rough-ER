@@ -37,6 +37,7 @@ var kills := 0
 var rooms_cleared := 0
 var hp := -1.0
 var current: Dictionary = {}
+var drugs_used: Array = []  # Medikamenten-Bosse dieses Laufs (keine Wiederholung)
 var rng := RandomNumberGenerator.new()
 
 
@@ -104,6 +105,7 @@ func new_run(arch_id: String, p_bsl: int = 1, ancestor = null, p_body: String = 
 	design.attrs = attr
 	design.bonus = bonus_stats
 	kills = 0
+	drugs_used = []
 	rooms_cleared = 0
 	ancestor_id = 0
 	weakness = ""
@@ -220,7 +222,7 @@ func mitosis_choices() -> Array:
 			pool.append({"id": "stat", "stat": "lysis_pct", "v": 25.0, "w": 1.2, "title": "Holin-Gen", "desc": "+25 % Lyseschaden", "col": Color(0.75, 0.85, 1.0)})
 	# Kolonie und Vielzelligkeit
 	if mito_level >= 3 and colony < 2:
-		pool.append({"id": "colony", "w": 1.3, "title": "Koloniebildung", "desc": "Eine Tochterzelle bleibt bei dir: Kopie deiner Zelle mit 30 % Leben, kämpft mit und erscheint in jeder Probe neu (%d/2)" % (colony + 1), "col": Color(0.55, 1.0, 0.75)})
+		pool.append({"id": "colony", "w": 1.3, "title": "Koloniebildung", "desc": "Eine Tochterzelle bleibt bei dir: Kopie deiner Zelle mit 30 %% Leben, kämpft mit und erscheint in jeder Probe neu (%d/2)" % (colony + 1), "col": Color(0.55, 1.0, 0.75)})
 	if mito_level >= 6 and colony >= 2 and not multicell:
 		pool.append({"id": "multicell", "w": 3.0, "title": "Vielzelligkeit", "desc": "Die Kolonie wird ein Organismus: Tochterzellen mit 60 % Leben, dritte Tochterzelle, du erhältst +15 % Schaden und +30 Leben", "col": Color(1.0, 0.9, 0.5)})
 	var out: Array = []
@@ -392,14 +394,28 @@ func difficulty(info: Dictionary) -> float:
 ## damit die Vorschau am Labortisch und der Kampf denselben Boss zeigen.
 func pick_boss(info: Dictionary) -> Dictionary:
 	info["boss_pick"] = true
-	var chance: float = 0.5 if info["biome"] == "kern" else 0.2
-	if rng.randf() < chance:
+	var seg := int(info.get("segment", 0))
+	# Champions (eigene Siegerzellen) nur selten und erst ab Abschnitt 2
+	var champ_chance: float = 0.0 if seg == 0 else (0.3 if info["biome"] == "kern" else 0.12)
+	if rng.randf() < champ_chance:
 		var champ = Meta.pick_champion(rng)
 		if champ != null:
 			info["champ"] = champ
 			return info
-	if rng.randf() < 0.4:
-		info["drug"] = PartDB.DRUG_BOSSES[rng.randi() % PartDB.DRUG_BOSSES.size()]
+	# Medikamente: in jedem Abschnitt gut möglich; spätestens im dritten Abschnitt garantiert einer
+	var drug_chance: float = 0.3 if info["biome"] == "kern" else 0.5
+	if drugs_used.is_empty() and seg == 2:
+		drug_chance = 1.0
+	if rng.randf() < drug_chance:
+		var pool: Array = []
+		for dg in PartDB.DRUG_BOSSES:
+			if not drugs_used.has(dg):
+				pool.append(dg)
+		if pool.is_empty():
+			pool = PartDB.DRUG_BOSSES.duplicate()
+		var pick: String = pool[rng.randi() % pool.size()]
+		drugs_used.append(pick)
+		info["drug"] = pick
 	return info
 
 
@@ -520,7 +536,7 @@ func apply_plasmid() -> String:
 const SAVE_PATH := "user://rough_er_run.save"
 const SAVE_KEYS := ["arch", "biomass", "dna", "growth", "growth_hp", "mito_xp", "mito_level", "pending_levels",
 	"attr", "bonus_stats", "bsl", "ancestor_id", "weakness", "inherited", "lineage_id", "capsule_dna", "capsule_found",
-	"symbionts", "colony", "multicell", "dmg_log", "pressure", "kills", "rooms_cleared", "hp", "current"]
+	"symbionts", "colony", "multicell", "dmg_log", "pressure", "kills", "rooms_cleared", "hp", "current", "drugs_used"]
 
 
 ## Speichert den Lauf am Labortisch (zwischen zwei Proben); exits sind die angebotenen Proben.

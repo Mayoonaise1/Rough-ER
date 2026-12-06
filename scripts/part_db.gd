@@ -362,6 +362,10 @@ var BIOMES := {
 		"pal": [Color(0.8, 0.5, 1.0), Color(1.0, 0.85, 0.4), Color(0.4, 0.9, 1.0)], "hue": 0.78,
 		"prefs": ["harpoon", "electro", "lance", "spore", "mouth", "twin_flagellum", "golgi", "mirror"],
 		"boss": "Der Erste", "medium": "Urozean-Extrakt", "boss_part": "boss_genesis"},
+	# Endboss: Blutgefäß unter dem gerissenen Objektträger (kein regulärer Abschnitt)
+	"gefaess": {"name": "Blutgefäß", "seg": 4, "bg": Color(0.02, 0.12, 0.14), "wall": Color(0.55, 0.12, 0.18),
+		"pal": [Color(0.3, 0.8, 0.8), Color(0.6, 0.15, 0.2), Color(0.85, 0.85, 0.95)], "hue": 0.5,
+		"prefs": [], "boss": "Fresszelle", "medium": "Blutgefäß", "boss_part": "boss_genesis"},
 }
 const SEG_BIOMES := [["ursuppe"], ["schlot", "eis"], ["saeure", "blut"], ["kern"]]
 

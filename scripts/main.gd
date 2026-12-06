@@ -803,6 +803,7 @@ func _enter_room(info: Dictionary) -> void:
 		Meta.add_note("pressure")
 	Engine.time_scale = 1.0
 	Sfx.set_medium(info["biome"])
+	Sfx.music_mute = info["type"] == "immun"
 	match info["type"]:
 		"hub", "treasure":
 			Sfx.set_intensity(0.1)
@@ -1019,6 +1020,88 @@ func on_player_died() -> void:
 	_show_end(false, design, Run.dna)
 
 
+## Durch den Riss im Objektträger: hinein in die Gefäßgabel des Endbosses.
+func enter_immune() -> void:
+	if transitioning or arena == null:
+		return
+	transitioning = true
+	if arena.player != null and is_instance_valid(arena.player):
+		Run.hp = arena.player.hp
+	var tw := create_tween()
+	fade.color = Color(0.0, 0.0, 0.0, fade.color.a)
+	tw.tween_property(fade, "color:a", 1.0, 0.9)
+	tw.tween_interval(1.0)
+	tw.tween_callback(func():
+		transitioning = false
+		_enter_room({"type": "immun", "biome": "gefaess", "segment": 4, "room_index": 0}))
+
+
+## Durch den Auslauf entkommen: das Mikroskop fährt ein letztes Mal scharf.
+func immune_escaped() -> void:
+	if transitioning:
+		return
+	transitioning = true
+	Sfx.music_mute = true
+	if arena != null:
+		arena.ended = true
+	var tw := create_tween()
+	tw.set_parallel(true)
+	tw.tween_property(arena.camera, "zoom", Vector2(0.5, 0.5), 2.2).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_IN)
+	fade.color = Color(0.0, 0.0, 0.0, 0.0)
+	tw.tween_property(fade, "color:a", 1.0, 2.0)
+	tw.chain().tween_callback(_final_focus)
+
+
+func _final_focus() -> void:
+	_end_arena()
+	_clear_ui()
+	var ff := FinalFocus.new()
+	ui_layer.add_child(ff)
+	var tw := create_tween()
+	tw.tween_property(fade, "color:a", 0.0, 0.8)
+	tw.tween_interval(4.2)
+	tw.tween_property(fade, "color:a", 1.0, 0.8)
+	tw.tween_callback(func():
+		ff.queue_free()
+		transitioning = false
+		on_victory()
+		create_tween().tween_property(fade, "color:a", 0.0, 0.5))
+
+
+## Leere Petrischale unter dem Mikroskop, die langsam scharf wird.
+class FinalFocus extends Control:
+	var t := 0.0
+
+	func _ready() -> void:
+		set_anchors_preset(Control.PRESET_FULL_RECT)
+		mouse_filter = Control.MOUSE_FILTER_IGNORE
+
+	func _process(delta: float) -> void:
+		t += delta
+		queue_redraw()
+
+	func _draw() -> void:
+		var vs := get_viewport_rect().size
+		draw_rect(Rect2(Vector2.ZERO, vs), Color(0.01, 0.015, 0.02))
+		var c := vs * 0.5
+		var r: float = vs.y * 0.36
+		var blur: float = 1.0 - clampf((t - 0.6) / 2.6, 0.0, 1.0)
+		blur = blur * blur
+		# Lichtfleck des Okulars
+		Vis.blob(self, c, r * 1.6, Color(0.1, 0.25, 0.27, 0.6))
+		# Glasrand: unscharf = viele breite, blasse Ringe; scharf = ein klarer Ring
+		for k in 6:
+			var off: float = (k - 2.5) * 9.0 * blur
+			draw_arc(c, r + off, 0, TAU, 128, Color(0.75, 0.9, 0.95, 0.1 + 0.5 * (1.0 - blur) / (1.0 + absf(off) * 0.2)), 2.0 + blur * 10.0, true)
+		draw_arc(c, r + 18.0, PI * 1.08, PI * 1.42, 40, Color(1.0, 1.0, 1.0, 0.35 * (1.0 - blur)), 4.0, true)
+		draw_circle(c, r - 4.0, Color(0.05, 0.16, 0.18, 0.55))
+		var a: float = clampf((t - 3.2) / 1.0, 0.0, 1.0)
+		var f: Font = ThemeDB.fallback_font
+		var s := "Die Petrischale ist leer."
+		var w: float = f.get_string_size(s, HORIZONTAL_ALIGNMENT_LEFT, -1, 26).x
+		draw_string(f, Vector2(c.x - w * 0.5, c.y + r + 60.0), s, HORIZONTAL_ALIGNMENT_LEFT, -1, 26, Color(0.85, 0.95, 1.0, a))
+
+
 func on_victory() -> void:
 	var design: CellDesign = Run.design
 	Run.end_run(true)
@@ -1026,6 +1109,7 @@ func on_victory() -> void:
 
 
 func _show_end(victory: bool, design: CellDesign, dna: int) -> void:
+	Sfx.music_mute = false
 	_end_arena()
 	_clear_ui()
 	fade.color = Color(0.01, 0.02, 0.03, 0.0)

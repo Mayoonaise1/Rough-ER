@@ -148,11 +148,13 @@ func _draw() -> void:
 			where = "Brutschrank"
 		"boss":
 			where += " · Auffällige Probe"
+		"immun":
+			where = "Blutgefäß unter dem Objektträger"
 		_:
 			where += " · Raum %d/%d · %s" % [int(info["room_index"]) + 1, Run.rooms_in_seg(int(info["segment"])), Arena.TYPE_NAMES[info["type"]]]
 	where += " · %d× · %s" % [arena.mag, Run.bsl_name()]
 	_text(Vector2(vs.x * 0.5, 34), where, 20, Color(0.85, 0.95, 1.0), true)
-	if not arena.cleared and info["type"] != "hub":
+	if not arena.cleared and info["type"] != "hub" and arena.immune == null:
 		var n := 0
 		for c in arena.cells:
 			if c.team == 1:
@@ -175,7 +177,13 @@ func _draw() -> void:
 		var bw: float = minf(700.0, vs.x * 0.6)
 		_bar(Vector2((vs.x - bw) * 0.5, vs.y - 70), Vector2(bw, 18), boss.hp / boss.max_hp, Color(1.0, 0.35, 0.2))
 		_text(Vector2(vs.x * 0.5, vs.y - 78), boss.display_name, 20, Color(1.0, 0.75, 0.5), true)
-	if arena.cleared and not arena.ended and arena.prompt == "":
+	if arena.immune != null:
+		arena.immune.draw_hud(self, vs)
+	if arena.accident_t >= 0.0 and not arena.ended:
+		if arena.drop_k >= 1.0:
+			var pa2: float = 0.65 + sin(t * 3.0) * 0.35
+			_text(Vector2(vs.x * 0.5, vs.y - 110), "Ein Riss im Objektträger …", 22, Color(1.0, 0.6, 0.6, pa2), true)
+	elif arena.cleared and not arena.ended and arena.prompt == "":
 		var pa: float = 0.65 + sin(t * 3.0) * 0.35
 		if arena.leave_confirm_t > 0.0:
 			_text(Vector2(vs.x * 0.5, vs.y - 196), "Noch nicht alles genutzt:", 20, Color(1.0, 0.8, 0.4), true)

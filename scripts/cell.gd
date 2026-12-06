@@ -80,6 +80,7 @@ var ability_t := 1.5
 var boss_def := ""
 var drug_ai: DrugAI = null  # eigene Angriffsmuster der Medikamenten-Bosse
 var form_ai: FormAI = null  # Gegner aus dem Designpaket (Zangengleiter, Stachelzyste, Perlenschnur)
+var ext_ai = null  # Endboss: Fresszelle und Granulozyten werden von ImmuneFight gesteuert und gezeichnet
 var boss_phase := 0
 var abil_t := {}
 var nova_warn := 0.0
@@ -184,6 +185,10 @@ func _physics_process(delta: float) -> void:
 		if lifetime <= 0.0:
 			die(null)
 			return
+	if ext_ai != null:
+		ext_ai.cell_tick(self, delta)
+		queue_redraw()
+		return
 	iframe_t = maxf(0.0, iframe_t - delta)
 	_statuses(delta)
 	if dead:
@@ -552,6 +557,11 @@ func take_damage(dmg: float, src, crit: bool = false, contact: bool = false, qui
 		return 0.0
 	if iframe_t > 0.0:
 		return 0.0
+	if ext_ai != null:
+		dmg = ext_ai.filter_damage(self, dmg, src, kind)
+		if dmg <= 0.0:
+			last_hit_pos = null
+			return 0.0
 	if randf() * 100.0 < minf(60.0, float(stats["dodge"])):
 		if not quiet:
 			arena.fx.text(global_position + Vector2(0, -radius), "Ausgewichen", Color(0.7, 0.9, 1.0), 14)
@@ -578,7 +588,7 @@ func take_damage(dmg: float, src, crit: bool = false, contact: bool = false, qui
 			d *= drug_ai.dmg_mult()
 		if arena.stain_t > 0.0:
 			d *= 1.25
-	if kind == "contact" or kind == "proj":
+	if (kind == "contact" or kind == "proj") and ext_ai == null:
 		d = _part_hit(d, src)
 	last_hit_pos = null
 	hp -= d
@@ -853,7 +863,7 @@ func _engulf_logic(delta: float) -> void:
 		return
 	var th := engulf_threshold()
 	for h in arena.hostiles_of(team):
-		if h.is_boss:
+		if h.is_boss or h.ext_ai != null:
 			continue
 		if h.global_position.distance_to(global_position) > radius + h.radius * 0.5 + 8.0:
 			continue
@@ -1197,7 +1207,7 @@ func _ai(delta: float) -> Array:
 # ------------------------------------------------------------------ Zeichnen
 
 func _draw() -> void:
-	if design == null:
+	if design == null or ext_ai != null:
 		return
 	var ls: float = 1.0 / scale.x
 	if spawn_t > 0.0:

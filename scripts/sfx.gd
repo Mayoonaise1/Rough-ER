@@ -11,6 +11,8 @@ var last_play := {}
 var next_player := 0
 var sfx_on := true
 var music_on := true
+var music_mute := false  # Endboss: Stille, nur der Herzschlag
+var m_gain := 1.0
 var sfx_db := -6.0
 
 # Musik
@@ -40,6 +42,7 @@ const MEDIA := {
 	"saeure": {"root": 92.5, "scale": [0, 3, 6, 7, 10, 13], "bpm": 104.0, "bright": 0.55},
 	"blut": {"root": 87.3, "scale": [0, 3, 5, 7, 8, 12], "bpm": 120.0, "bright": 0.45},
 	"kern": {"root": 73.4, "scale": [0, 2, 3, 6, 7, 11, 12], "bpm": 100.0, "bright": 0.7},
+	"gefaess": {"root": 65.4, "scale": [0, 1, 5, 7, 8, 12], "bpm": 80.0, "bright": 0.3},
 }
 
 
@@ -150,6 +153,16 @@ func _build_sounds() -> void:
 		lvl.append_array(_synth(0.1, f, f, "tri", 0.0, 0.003, 1.2))
 	sounds["level"] = _wav(lvl)
 	sounds["engulf"] = _wav(_synth(0.35, 260.0, 90.0, "sine", 0.35, 0.03, 1.0))
+	# Herzschlag: dumpfes Lub-Dub
+	var heart := _synth(0.16, 75.0, 42.0, "sine", 0.08, 0.004, 1.6)
+	var gap := PackedFloat32Array()
+	gap.resize(int(RATE * 0.12))
+	heart.append_array(gap)
+	heart.append_array(_synth(0.13, 62.0, 38.0, "sine", 0.06, 0.004, 1.8))
+	sounds["heart"] = _wav(heart)
+	sounds["crack"] = _wav(_synth(0.09, 2600.0, 700.0, "saw", 0.9, 0.001, 3.0))
+	sounds["click"] = _wav(_mix(_synth(0.03, 3200.0, 2200.0, "square", 0.4, 0.001, 2.0), _synth(0.06, 900.0, 500.0, "tri", 0.3), 0.5))
+	sounds["scrape"] = _wav(_synth(1.0, 320.0, 110.0, "saw", 0.85, 0.08, 0.7))
 
 
 # ------------------------------------------------------------------ Musik
@@ -190,6 +203,8 @@ func _process(delta: float) -> void:
 	buf.resize(frames)
 	var dt := 1.0 / RATE
 	var vol := 1.0 if music_on else 0.0
+	m_gain = move_toward(m_gain, 0.0 if music_mute else 1.0, frames / float(RATE) * 0.8)
+	vol *= m_gain
 	for i in frames:
 		m_time += dt
 		beat_t += dt

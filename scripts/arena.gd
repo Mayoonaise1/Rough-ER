@@ -5,10 +5,10 @@ extends Node2D
 ## wo die nächste Schale gewählt wird.
 
 const TYPE_NAMES := {"combat": "Kampf", "elite": "Elite", "treasure": "Schatzkammer", "mutagen": "Mutagen-Quelle",
-	"boss": "Auffällige Probe", "hub": "Brutschrank", "victory": "Aufstieg", "merchant": "Tauschprobe"}
+	"boss": "Auffällige Probe", "hub": "Brutschrank", "victory": "Aufstieg", "merchant": "Tauschprobe", "immun": "Die letzte Schleuse"}
 const TYPE_SUBS := {"combat": "Biomasse & Zufallsteile", "elite": "Garantiert seltenes Teil", "treasure": "Zyste mit 2 Teilen",
 	"mutagen": "Ein Teil mutiert aufwärts", "boss": "Einzigartiges Boss-Teil", "hub": "Shop · Wachstum · Volle Heilung",
-	"victory": "Den Lauf gewinnen", "merchant": "Teile gegen Biomasse"}
+	"victory": "Den Lauf gewinnen", "merchant": "Teile gegen Biomasse", "immun": "Endboss"}
 
 var main = null
 var info: Dictionary = {}
@@ -53,6 +53,14 @@ var diff := 0.0
 var shop_items: Array = []
 var prompt := ""
 var prompt_detail := ""
+var immune: ImmuneFight = null  # Endboss in der Gefäßgabel
+# Der Unfall nach dem letzten Kern-Boss: Glas kippt, Objektträger reißt
+var accident_t := -1.0
+var crack_ang := -PI * 0.5 + 0.55
+var crack_k := 0.0
+var drop_k := 0.0
+var slide := Vector2.ZERO
+var pulled := false
 
 
 func setup(p_main, p_info: Dictionary) -> void:
@@ -67,6 +75,8 @@ func setup(p_main, p_info: Dictionary) -> void:
 	reward_mult = mag_k("reward") * (2.0 if curse != "" else 1.0) * (1.5 if info.get("secret", false) else 1.0)
 	if typ == "hub":
 		radius = 620.0
+	elif typ == "immun":
+		radius = 1500.0
 	elif typ == "boss":
 		radius = 800.0
 	elif typ == "merchant":
@@ -90,8 +100,14 @@ func setup(p_main, p_info: Dictionary) -> void:
 	camera.zoom = Vector2(1.0, 1.0)
 	add_child(camera)
 	camera.make_current()
-	_gen_agar()
-	_gen_obstacles(typ)
+	if typ == "immun":
+		bg.visible = false
+		immune = ImmuneFight.new()
+		add_child(immune)
+		immune.setup(self)
+	else:
+		_gen_agar()
+		_gen_obstacles(typ)
 	_spawn_player(typ)
 	call_deferred("spawn_colony")
 	match typ:
@@ -112,7 +128,9 @@ func setup(p_main, p_info: Dictionary) -> void:
 		"merchant":
 			waves_left = 0
 			_setup_merchant()
-	if typ != "hub" and typ != "boss" and typ != "merchant":
+		"immun":
+			waves_left = 0
+	if typ != "hub" and typ != "boss" and typ != "merchant" and typ != "immun":
 		_spawn_wave(1.0)
 	if curse == "swarm":
 		waves_left += 1
@@ -173,6 +191,8 @@ func _spawn_player(typ: String) -> void:
 	ents.add_child(player)
 	player.setup(Run.design, 0, self, {"player": true, "hp_bonus": Run.hp_bonus(), "hp": Run.hp, "name": Run.design.cell_name})
 	player.position = Vector2(0, 0) if typ == "hub" else Vector2(0, radius * 0.6)
+	if typ == "immun":
+		player.position = Vector2(0, 1050)
 	player.rotation = -PI / 2.0
 	cells.append(player)
 	camera.position = player.position
@@ -431,7 +451,13 @@ func _process(delta: float) -> void:
 		sp["a"] = maxf(0.18, float(sp["a"]) - delta * 0.01)
 	_update_camera(delta)
 	queue_redraw()
+	if accident_t >= 0.0:
+		_tick_accident(delta)
 	if ended:
+		return
+	if immune != null:
+		_check_interact()
+		_tick_zones(delta)
 		return
 	_check_waves(delta)
 	_tick_events(delta)
@@ -440,7 +466,11 @@ func _process(delta: float) -> void:
 	leave_confirm_t = maxf(0.0, leave_confirm_t - delta)
 	_tick_zones(delta)
 	if cleared and Input.is_action_just_pressed("next_sample"):
-		try_leave()
+		if accident_t >= 0.0:
+			if crack_k >= 1.0:
+				main.hud.toast("Der Weg führt durch den Riss im Glas.", Color(1.0, 0.6, 0.6))
+		else:
+			try_leave()
 
 
 ## Zone: kündigt sich 1 s lang an, wirkt dann für die Lebensdauer.
@@ -573,6 +603,8 @@ func _on_cleared() -> void:
 	Sfx.set_intensity(0.15)
 	Run.rooms_cleared += 1
 	var typ: String = info["type"]
+	if typ == "boss" and int(info.get("segment", 0)) >= 3:
+		accident_t = 0.0
 	if typ == "boss":
 		main.hud.toast("Auffällige Probe neutralisiert!", Color(1.0, 0.85, 0.4))
 	else:
@@ -669,7 +701,7 @@ func symbiosis_candidate():
 	var best = null
 	var bd := INF
 	for c in cells:
-		if c.team != 1 or c.is_boss or c.dead or c.spawn_t > 0.0 or c.engulfed_by != null:
+		if c.team != 1 or c.is_boss or c.dead or c.spawn_t > 0.0 or c.engulfed_by != null or c.ext_ai != null:
 			continue
 		if c.hp > c.max_hp * 0.2:
 			continue
@@ -804,6 +836,9 @@ func _separate() -> void:
 	for c in cells:
 		if c.engulfed_by != null:
 			continue
+		if immune != null:
+			immune.clamp_cell(c)
+			continue
 		var l: float = c.position.length()
 		var lim: float = radius - c.radius * 0.6
 		if l > lim:
@@ -824,6 +859,8 @@ func _separate() -> void:
 
 
 func point_in_obstacle(p: Vector2, r: float) -> bool:
+	if immune != null:
+		return not immune.inside(p, r * 0.5)
 	if p.length() > radius + 20.0:
 		return true
 	for o in obstacles:
@@ -1113,7 +1150,7 @@ func on_cell_died(c: Cell, killer) -> void:
 	if c.team == 1 and not c.is_minion:
 		Run.kills += 1
 		_drops(c)
-		if c.infect_owner != null and is_instance_valid(c.infect_owner) and not c.is_boss:
+		if c.infect_owner != null and is_instance_valid(c.infect_owner) and not c.is_boss and c.ext_ai == null:
 			var hinfo := {"design": c.design.copy(), "pos": c.global_position, "hp_mult": c.hp_mult,
 				"dmg_mult": c.dmg_mult, "scale": c.scale.x}
 			call_deferred("spawn_host", hinfo, c.infect_owner)
@@ -1251,6 +1288,11 @@ func _draw() -> void:
 			draw_circle((sp["p"] as Vector2) + (bl[0] as Vector2) * 0.95, float(bl[1]) * 0.5, Color(sc.r, sc.g, sc.b, sa * 0.3))
 	_draw_events()
 	_draw_zones()
+	if immune != null:
+		return
+	if accident_t >= 0.0:
+		_draw_accident()
+	draw_set_transform(slide, 0.0, Vector2.ONE)
 	# Außerhalb der Schale: dunkler Labortisch
 	draw_arc(Vector2.ZERO, radius + 1000.0, 0, TAU, 160, Color(0.015, 0.02, 0.03), 1900.0)
 	# Glasrand der Petrischale
@@ -1285,3 +1327,90 @@ func _draw() -> void:
 		Vis.blob(self, op + Vector2(-r * 0.3, -r * 0.35), r * 0.45, Color(1.0, 1.0, 1.0, 0.12))
 		draw_polyline(PartDraw.closed(body), Color(c2.r, c2.g, c2.b, 0.35).lightened(0.4), 6.0, true)
 		draw_polyline(PartDraw.closed(body), PartDraw.glow(c2.lightened(0.45), 1.2), 2.0, true)
+
+
+# ------------------------------------------------------------------ Der Unfall
+
+var crack_lines: Array = []
+
+
+func crack_point() -> Vector2:
+	return Vector2.from_angle(crack_ang) * (radius + 6.0) + slide
+
+
+## Nach dem letzten Kern-Boss: Musik endet, das Glas kippt, der Objektträger reißt.
+func _tick_accident(delta: float) -> void:
+	var t0 := accident_t
+	accident_t += delta
+	if t0 < 0.8 and accident_t >= 0.8:
+		Sfx.music_mute = true
+	if accident_t > 1.5 and not pulled:
+		var k: float = clampf((accident_t - 1.5) / 4.5, 0.0, 1.0)
+		k = k * k * (3.0 - 2.0 * k)
+		camera.ignore_rotation = false
+		camera.rotation = 0.085 * k
+		slide = Vector2(-46.0, 28.0) * k
+		bg.position = slide * 1.6
+	if t0 < 6.0 and accident_t >= 6.0:
+		Sfx.play("crack", 2.0, 0.0)
+		add_shake(7.0)
+		_make_crack()
+	if accident_t >= 6.0:
+		crack_k = minf(1.0, crack_k + delta / 0.35)
+	if accident_t >= 6.6:
+		drop_k = minf(1.0, drop_k + delta / 1.6)
+	if drop_k >= 1.0 and not pulled and player != null and is_instance_valid(player) and not player.dead:
+		if player.position.distance_to(crack_point()) < player.radius + 110.0:
+			_pull_through()
+
+
+func _make_crack() -> void:
+	crack_lines.clear()
+	var c := Vector2.from_angle(crack_ang) * (radius + 6.0)
+	for i in 5:
+		var pts := PackedVector2Array([c])
+		var dir: float = crack_ang + PI + rng.randf_range(-1.2, 1.2) if i < 3 else crack_ang + PI * 0.5 * (1.0 if i == 3 else -1.0)
+		var p := c
+		for k in 6:
+			p += Vector2.from_angle(dir + rng.randf_range(-0.5, 0.5)) * rng.randf_range(18.0, 34.0)
+			pts.append(p)
+		crack_lines.append(pts)
+
+
+## Mit dem Flüssigkeitsfilm über die Kante gezogen – hinein ins Blutgefäß.
+func _pull_through() -> void:
+	pulled = true
+	ended = true
+	collect_all()
+	player.stun_t = 4.0
+	Sfx.play("scrape", 0.0, 0.0)
+	var out: Vector2 = crack_point() + Vector2.from_angle(crack_ang) * 160.0
+	var tw := create_tween()
+	tw.tween_property(player, "position", out, 1.1).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_IN)
+	tw.tween_callback(main.enter_immune)
+
+
+func _draw_accident() -> void:
+	var c: Vector2 = crack_point()
+	var outw := Vector2.from_angle(crack_ang)
+	if crack_k > 0.0:
+		for pts in crack_lines:
+			var n: int = maxi(2, int(pts.size() * crack_k))
+			var sub := PackedVector2Array()
+			for i in n:
+				sub.append((pts[i] as Vector2) + slide)
+			draw_polyline(sub, Color(0.0, 0.0, 0.0, 0.6), 4.0, true)
+			draw_polyline(sub, Color(1.7, 1.8, 1.9, 0.85), 1.6, true)
+			if drop_k >= 1.0:
+				var seep: float = clampf((accident_t - 8.2) / 3.0, 0.0, 1.0)
+				var m: int = maxi(2, int(sub.size() * seep))
+				draw_polyline(sub.slice(0, m), Color(0.42, 0.02, 0.07, 0.85), 4.5, true)
+	if drop_k > 0.0:
+		var dp: Vector2 = c + outw * 280.0 * (1.0 - drop_k)
+		var dr: float = 30.0 * (1.0 + (0.25 if drop_k >= 1.0 else 0.0) * clampf(accident_t - 8.2, 0.0, 1.0))
+		Vis.blob(self, dp, dr * 2.0, Color(0.3, 0.0, 0.04, 0.4))
+		draw_colored_polygon(PartDraw.ellipse(dp, dr, dr * 0.85, crack_ang, 24), Color(0.32, 0.02, 0.06))
+		draw_circle(dp + Vector2(-dr * 0.3, -dr * 0.35), dr * 0.22, Color(1.0, 0.6, 0.65, 0.5))
+		if drop_k >= 1.0:
+			var a: float = 0.5 + sin(t * 4.0) * 0.3
+			draw_arc(c, 70.0, 0, TAU, 32, Color(1.0, 0.4, 0.45, a * 0.5), 2.0, true)

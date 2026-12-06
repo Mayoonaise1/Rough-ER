@@ -69,6 +69,11 @@ func _run() -> void:
 		print("AUTOTEST FERTIG")
 		get_tree().quit()
 		return
+	if only == "immun":
+		await _immun()
+		print("AUTOTEST FERTIG")
+		get_tree().quit()
+		return
 	if only == "neu":
 		await _neu()
 		print("AUTOTEST FERTIG")
@@ -805,3 +810,174 @@ func _etappe8_rest() -> void:
 	main.show_main_menu()
 	await wait(0.3)
 
+
+
+## Endboss: Unfall nach dem Kern-Boss, Gefäßgabel, vier Phasen, Öffnung, Flucht, Sieg.
+func _immun() -> void:
+	print("=== Boss-Verteilung (1000 Läufe, mit Champions im Archiv)")
+	if Meta.data["champions"].is_empty():
+		Meta.data["champions"].append({"design": Run.build_start_design("bakterie", 1, Run.rng).to_dict()})
+	var cnt := {}
+	for i in 1000:
+		Run.drugs_used = []
+		for seg in 4:
+			var bi: String = PartDB.SEG_BIOMES[seg][0]
+			var inf: Dictionary = Run.pick_boss({"type": "boss", "biome": bi, "segment": seg, "room_index": 3})
+			var kind: String = "champion" if inf.get("champ") != null else ("medikament" if inf.has("drug") else "biom")
+			var key := "Abschnitt %d %s" % [seg + 1, kind]
+			cnt[key] = int(cnt.get(key, 0)) + 1
+	var keys: Array = cnt.keys()
+	keys.sort()
+	for k in keys:
+		print("  %s: %.0f %%" % [k, cnt[k] / 10.0])
+	print("=== Endboss Immunsystem")
+	Run.autopilot = true
+	main.start_run("bakterie", "pfeil")
+	await _wm(0.8)
+	for id in ["sichelkiefer", "schubgeissel", "faltenkraftwerk"]:
+		Run.inventory.append(PartDB.make_inst(id, 2))
+	main.on_sample_chosen({"type": "boss", "biome": "kern", "segment": 3, "room_index": 1, "boss_pick": true})
+	await _wm(0.3)
+	var a = main.arena
+	a.player.hp_mult = 20.0
+	a.player.refresh_stats()
+	a.player.hp = a.player.max_hp
+	await _wm(2.0)
+	a.boss.take_damage(99999.0, a.player)
+	await _wm(1.0)
+	for c in a.cells.duplicate():
+		if c.team == 1:
+			c.die(null)
+	for i in 8:
+		await _wm(0.5)
+		_skip_mitosis()
+	while a.accident_t < 4.5:
+		await _wm(0.2)
+	print("Unfall: aktiv %s · Kamera-Neigung %.3f" % [a.accident_t >= 0.0, a.camera.rotation])
+	await shot("unfall_glas_kippt")
+	Run.autopilot = false
+	a.player.position = a.crack_point() - Vector2.from_angle(a.crack_ang) * 330.0
+	while a.accident_t < 6.5:
+		await _wm(0.1)
+	await shot("unfall_riss")
+	while a.accident_t < 9.0:
+		await _wm(0.2)
+	_skip_mitosis()
+	await shot("unfall_blutstropfen")
+	Run.autopilot = false
+	a.player.position = a.crack_point() - Vector2.from_angle(a.crack_ang) * 70.0
+	await _wm(0.3)
+	print("Riss: t %.1f · Tropfen %.2f · gezogen %s · pausiert %s · Abstand %.0f · Mitose %s" % [a.accident_t, a.drop_k, a.pulled, get_tree().paused, a.player.position.distance_to(a.crack_point()), main.mitosis_box != null])
+	_skip_mitosis()
+	await _wm(1.2)
+	await _wm(2.5)
+	for i in 60:
+		if main.arena != null and is_instance_valid(main.arena) and main.arena.immune != null:
+			break
+		await _wm(0.25)
+	var im = main.arena.immune
+	god = true
+	main.arena.player.hp_mult = 20.0
+	main.arena.player.refresh_stats()
+	main.arena.player.hp = main.arena.player.max_hp
+	print("Gefäßgabel: Arena-Typ %s · Endboss-Controller %s" % [main.arena.info["type"], im != null])
+	await _wm(1.0)
+	await shot("gefaess_ankunft")
+	await _wm(3.2)
+	await shot("fresszelle_loest_sich")
+	while im.banner_t < 1.2:
+		await _wm(0.1)
+	await shot("titel_letzte_schleuse")
+	Run.autopilot = true
+	await _wm(12.0)
+	print("Phase 1: Zugriffe %d · Fehlgriffe %d · getroffen %d · Boss %.0f/%.0f · Spieler %.0f" % [im.grabs, im.misses, im.caught, im.mac.hp, im.mac.max_hp, main.arena.player.hp if is_instance_valid(main.arena.player) else -1.0])
+	# Zugriff zeigen
+	for i in 30:
+		if im.m_state == "reach":
+			break
+		await _wm(0.1)
+	await _wm(0.62)
+	await shot("zugriff_arme")
+	# spät seitlich ausbrechen
+	var pl = main.arena.player
+	var side: Vector2 = Vector2.from_angle(im.grab_dir).orthogonal()
+	pl.position += side * 230.0
+	for i in 30:
+		if im.m_state == "fold":
+			break
+		await _wm(0.1)
+	print("Ausweichen: Zustand %s · Fehlgriffe %d · Falte offen %.1f s" % [im.m_state, im.misses, im.fold_open])
+	# offene Flanke treffen
+	pl.position = im.mac.position + Vector2.from_angle(im.fold_dir) * (im.MAC_R + pl.radius + 10.0)
+	pl.rotation = im.fold_dir + PI
+	var hp0: float = im.mac.hp
+	await _wm(0.6)
+	print("Autopilot an der Falte: Boss %.0f -> %.0f" % [hp0, im.mac.hp])
+	hp0 = im.mac.hp
+	pl.deal(im.mac, 40.0, {"contact": true, "at": im._fold_point()})
+	var hp1: float = im.mac.hp
+	pl.deal(im.mac, 40.0, {"contact": true, "at": im.mac.position - Vector2.from_angle(im.fold_dir) * im.MAC_R})
+	print("Treffer Falte: %.0f -> %.0f · Treffer Rückseite: %.0f -> %.0f" % [hp0, hp1, hp1, im.mac.hp])
+	await _wm(0.1)
+	await shot("goldene_falte_offen")
+	main.arena.player.hp = main.arena.player.max_hp
+	im.mac.hp = im.mac.max_hp * 0.66
+	await _wm(5.0)
+	print("Phase %d: Granulozyten %s / %s" % [im.phase, im.neus[0] != null, im.neus[1] != null])
+	await shot("treibjagd_granulozyten")
+	main.arena.player.hp = main.arena.player.max_hp
+	im.mac.hp = im.mac.max_hp * 0.38
+	await _wm(1.4)
+	await shot("serum_schatten")
+	await _wm(1.0)
+	await shot("serum_antikoerper")
+	await _wm(2.0)
+	print("Phase %d: Antikörper im Wasser %d · haftend %d" % [im.phase, im.ys.size(), im.stuck.size()])
+	main.arena.player.hp = main.arena.player.max_hp
+	im.mac.hp = im.mac.max_hp * 0.16
+	im._apply_damage(im.mac.max_hp * 0.05)
+	while im.m_state == "transit":
+		await _wm(0.2)
+	await _wm(2.0)
+	print("Phase %d: Zustand %s · Kerben %s" % [im.phase, im.m_state, str(im.notches)])
+	await shot("letzte_schleuse_verkeilt")
+	await _wm(5.0)
+	main.arena.player.hp = main.arena.player.max_hp
+	im.notches[0] = 0.0
+	im.notches[1] = 40.0
+	Run.autopilot = false
+	await shot("herzschlaege_kerben")
+	im._apply_damage(500.0)
+	await _wm(1.2)
+	print("Durchbruch: Bühne %s · Auslauf offen %s" % [im.stage, im.outlet_open()])
+	await shot("auslauf_offen")
+	Run.autopilot = false
+	main.arena.player.position = Vector2(0, -980)
+	await _wm(0.6)
+	main.arena.player.position = Vector2(0, -1180)
+	await _wm(1.0)
+	print("Flucht: Bühne %s" % im.stage)
+	await _wm(3.0)
+	await shot("mikroskop_ein_letztes_mal")
+	await _wm(4.5)
+	await shot("sieg")
+
+
+func _skip_mitosis() -> void:
+	if main.mitosis_box != null and is_instance_valid(main.mitosis_box):
+		main._pick_mitosis(0)
+
+
+var god := false
+
+
+func _wm(sec: float) -> void:
+	var left := sec
+	while left > 0.0:
+		_skip_mitosis()
+		if god and main.arena != null and is_instance_valid(main.arena) and main.arena.player != null and is_instance_valid(main.arena.player):
+			main.arena.player.hp = maxf(main.arena.player.hp, main.arena.player.max_hp * 0.6)
+		var st: float = minf(0.25, left)
+		await wait(st)
+		left -= st
+	_skip_mitosis()
