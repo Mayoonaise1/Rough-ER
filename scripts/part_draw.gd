@@ -499,6 +499,10 @@ static func draw_cell(ci: CanvasItem, d: CellDesign, t: float, opts: Dictionary 
 			ac = _tone(ac, col, 0.5)
 		var apos := CellDesign.hex_to_px(int(p["q"]), int(p["r"]))
 		var adir := CellDesign.dir_vec(int(p["rot"]))
+		if PartArt.handles(def["shape"]):
+			# überarbeitete Teile: Ansatz genau an der Membran
+			PartArt.draw(ci, def["shape"], PartArt.anchor(pts, apos, adir), adir, ac, t, s, an)
+			continue
 		if shader and def["shape"] == "pseudopod":
 			# Scheinfüßchen als ausfließender Plasmalappen
 			var stretch: float = 1.0 + sin(t * 3.0 + i) * 0.12
