@@ -69,6 +69,24 @@ func _run() -> void:
 		print("AUTOTEST FERTIG")
 		get_tree().quit()
 		return
+	if only == "zellen":
+		var zg := CanvasLayer.new()
+		zg.layer = 60
+		zg.add_child(load("res://tests/shader_cells.gd").new())
+		get_tree().root.add_child(zg)
+		await wait(1.0)
+		await shot("zellen_shader")
+		zg.queue_free()
+		main.start_run("amoebe", "pfeil")
+		await wait(0.5)
+		main._enter_room({"type": "combat", "biome": "ursuppe", "segment": 1, "room_index": 1})
+		await wait(4.0)
+		main.arena.camera.zoom = Vector2(1.6, 1.6)
+		await wait(0.2)
+		await shot("zellen_level")
+		print("AUTOTEST FERTIG")
+		get_tree().quit()
+		return
 	if only == "fresszelle":
 		await _fresszelle()
 		print("AUTOTEST FERTIG")
@@ -1041,3 +1059,19 @@ func _fresszelle() -> void:
 	a.camera.zoom = Vector2(1.0, 1.0)
 	await _wm(0.3)
 	await shot("fresszelle_normalzoom")
+	# Granulozyten in Nahaufnahme
+	im.phase = 2
+	im._spawn_neu(0)
+	im._spawn_neu(1)
+	await _wm(1.5)
+	for i in 2:
+		im.neus[i].position = im.mac.position + Vector2(-330 + i * 90, 230 + i * 40)
+		im.neus[i].spawn_t = 0.0
+	im.st = 99.0
+	a.camera.position = im.mac.position + Vector2(-280, 230)
+	a.camera.zoom = Vector2(3.0, 3.0)
+	await _wm(0.05)
+	for i in 2:
+		im.neus[i].position = im.mac.position + Vector2(-330 + i * 90, 230 + i * 40)
+	a.camera.position = im.mac.position + Vector2(-280, 230)
+	await shot("granulozyten_nah")

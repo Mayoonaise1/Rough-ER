@@ -100,6 +100,8 @@ var hijack_cd := 0.0
 
 func setup(d: CellDesign, p_team: int, p_arena, opts: Dictionary = {}) -> void:
 	design = d
+	# gemeinsamer Zell-Shader (ein Material für alle Zellen)
+	material = CellBody.material()
 	arch = d.arch
 	team = p_team
 	arena = p_arena

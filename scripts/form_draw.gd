@@ -58,6 +58,15 @@ static func _glass(ci: CanvasItem, poly: PackedVector2Array, pal: Array, glow_k:
 	c /= poly.size()
 	var fill: Color = pal[0]
 	var edge: Color = pal[1]
+	if CellBody.uses(ci) and _star_shaped(poly, c):
+		# Zell-Shader: durchscheinendes Plasma statt flacher Füllung, feine Membrankante
+		var rel := PackedVector2Array()
+		for q in poly:
+			rel.append(q - c)
+		var mid: Color = pal[2]
+		CellBody.body(ci, rel, Color(mid.r, mid.g, mid.b, 1.0), poly.size() * 7, c)
+		ci.draw_polyline(PartDraw.closed(poly), _hdr(edge, 1.1 * glow_k, 0.4), 1.2, true)
+		return
 	ci.draw_colored_polygon(poly, Color(fill.r, fill.g, fill.b, 0.82))
 	var inner := PackedVector2Array()
 	for q in poly:
@@ -69,6 +78,20 @@ static func _glass(ci: CanvasItem, poly: PackedVector2Array, pal: Array, glow_k:
 	ci.draw_polyline(PartDraw.closed(inner2), _hdr(edge, 0.9, 0.35), 1.0, true)
 	ci.draw_polyline(PartDraw.closed(poly), _hdr(pal[2], 1.0, 0.25 * glow_k), 6.0, true)
 	ci.draw_polyline(PartDraw.closed(poly), _hdr(edge, 1.25 * glow_k, 0.95), 1.6, true)
+
+
+## Liegt jeder Umrisspunkt in gleicher Drehrichtung um c? Nur dann taugt der Fächer des Zell-Shaders.
+static func _star_shaped(poly: PackedVector2Array, c: Vector2) -> bool:
+	var sgn := 0.0
+	for i in poly.size():
+		var cr: float = (poly[i] - c).cross(poly[(i + 1) % poly.size()] - c)
+		if absf(cr) < 0.0001:
+			continue
+		if sgn == 0.0:
+			sgn = signf(cr)
+		elif signf(cr) != sgn:
+			return false
+	return true
 
 
 static func _glass_circle(ci: CanvasItem, p: Vector2, rad: float, pal: Array, glow_k: float = 1.0) -> void:

@@ -383,12 +383,12 @@ static func _atlas_part(ci: CanvasItem, shape: String, p: Vector2, d: Vector2, c
 
 
 ## Phagenkopf: dichte Dreiecksfacetten, Kragen vorn, aufgewickelte DNA im Inneren
-static func _phage_head(ci: CanvasItem, pts: PackedVector2Array, col: Color, t: float) -> void:
+static func _phage_head(ci: CanvasItem, pts: PackedVector2Array, col: Color, t: float, ak: float = 1.0) -> void:
 	var n := pts.size()
 	var verts: Array = []
 	for k in 6:
 		verts.append(pts[int(round(k * n / 6.0)) % n])
-	var lc := Color(col.r * 1.5, col.g * 1.5, col.b * 1.5, 0.35)
+	var lc := Color(col.r * 1.5, col.g * 1.5, col.b * 1.5, 0.35 * ak)
 	var inner: Array = []
 	for k in 6:
 		inner.append(((verts[k] as Vector2) + (verts[(k + 1) % 6] as Vector2)) * 0.5 * 0.55)
@@ -475,6 +475,7 @@ static func draw_cell(ci: CanvasItem, d: CellDesign, t: float, opts: Dictionary 
 		_draw_pill(ci, d, pts, col, t, opts)
 		return
 	var anims: Array = opts.get("anims", [])
+	var shader := CellBody.uses(ci) and bool(opts.get("organic", false))
 	# Level-Look: Bauteile verschmelzen mit der Zelle (der Editor zeigt sie klar abgegrenzt)
 	var organic: bool = opts.get("organic", false)
 	# Weapon-Index pro Teil (für Animationen)
@@ -498,13 +499,37 @@ static func draw_cell(ci: CanvasItem, d: CellDesign, t: float, opts: Dictionary 
 			ac = _tone(ac, col, 0.5)
 		var apos := CellDesign.hex_to_px(int(p["q"]), int(p["r"]))
 		var adir := CellDesign.dir_vec(int(p["rot"]))
+		if shader and def["shape"] == "pseudopod":
+			# Scheinfüßchen als ausfließender Plasmalappen
+			var stretch: float = 1.0 + sin(t * 3.0 + i) * 0.12
+			var lobe := PackedVector2Array()
+			for k in 16:
+				var la: float = TAU * k / 16.0
+				var lx: float = cos(la) * s * 0.95 * stretch
+				lobe.append(Vector2(lx * (1.15 if lx > 0.0 else 1.0), sin(la) * s * 0.5 * (1.0 - 0.25 * maxf(cos(la), 0.0))))
+			CellBody.body(ci, lobe, col.lerp(ac, 0.3), d.get_instance_id() % 197 + i, apos + adir * s * 0.75 * stretch, adir.angle())
+			continue
 		draw_part(ci, def["shape"], apos, adir, ac, t, s, an)
+		if shader:
+			continue
 		if organic:
 			# weicher Ansatz: der Anhang wächst aus der Membran
 			Vis.blob(ci, apos + adir * s * 0.3, s * 1.1, Color(col.r * 0.8, col.g * 0.8, col.b * 0.8, 0.4))
 	# 2) Membran (durchscheinend, Fresnel-artig: Rand dichter als die Mitte)
 	var st := d.style()
 	var ext0 := d.extent()
+	if shader:
+		# Zell-Shader: Plasma, Schlieren, Glanz und Membran pro Pixel
+		var fl0: float = opts.get("flash", 0.0)
+		CellBody.body(ci, pts, col.lerp(Color(1.4, 1.4, 1.4), clampf(fl0, 0.0, 1.0) * 0.5), d.get_instance_id() % 197)
+		_draw_style_marks(ci, d, st, pts, col, t, ext0, 0.4)
+		_draw_organelles(ci, d, col, t, s, anims, widx, opts, organic, true)
+		if opts.has("rim"):
+			var rc: Color = opts["rim"]
+			ci.draw_polyline(closed(pts), Color(rc.r, rc.g, rc.b, 0.55), 1.6, true)
+		if opts.get("arrows", false):
+			_draw_arrows(ci, d)
+		return
 	Vis.blob(ci, Vector2.ZERO, ext0 * 1.7, Color(col.r, col.g, col.b, 0.10))
 	ci.draw_colored_polygon(pts, Color(col.r * 0.45, col.g * 0.45, col.b * 0.5, 0.5))
 	var inner := PackedVector2Array()
@@ -525,55 +550,8 @@ static func draw_cell(ci: CanvasItem, d: CellDesign, t: float, opts: Dictionary 
 		for q in pts:
 			band.append(q * f)
 		ci.draw_polyline(closed(band), Color(col.r, col.g, col.b, 0.22 - k * 0.06), 4.0 - k, true)
-	match st:
-		"rod":
-			var wall := PackedVector2Array()
-			for q in pts:
-				wall.append(q * 0.88)
-			ci.draw_polyline(closed(wall), Color(col.r, col.g, col.b, 0.45), 1.2, true)
-		"blob":
-			for k in 14:
-				var ga: float = k * 2.39996 + t * 0.35 * float(k % 3 - 1)
-				var gr: float = ext0 * 0.2 + fposmod(k * 37.0, ext0 * 0.6)
-				ci.draw_circle(Vector2.from_angle(ga) * gr, 1.6, Color(col.r * 1.3, col.g * 1.3, col.b * 1.3, 0.45))
-		"phage":
-			_phage_head(ci, pts, col, t)
-		"capsid":
-			var cr := d.capsid_r()
-			for k in 6:
-				var vo := Vector2.from_angle(k * PI / 3.0) * cr
-				var vi := Vector2.from_angle(k * PI / 3.0 + PI / 6.0) * cr * 0.5
-				var vi2 := Vector2.from_angle(k * PI / 3.0 - PI / 6.0) * cr * 0.5
-				ci.draw_line(vo, vi, Color(col.r * 1.4, col.g * 1.4, col.b * 1.4, 0.3), 1.0, true)
-				ci.draw_line(vo, vi2, Color(col.r * 1.4, col.g * 1.4, col.b * 1.4, 0.3), 1.0, true)
-				ci.draw_line(vi, vi2, Color(col.r * 1.4, col.g * 1.4, col.b * 1.4, 0.2), 1.0, true)
-	# 3) Organellen
-	for i in d.parts.size():
-		var p: Dictionary = d.parts[i]
-		var def: Dictionary = PartDB.PARTS[p["inst"]["id"]]
-		if is_appendage(def["cat"], def["shape"]):
-			continue
-		var an: float = float(anims[widx[i]]) if widx.has(i) and widx[i] < anims.size() else 0.0
-		if def["shape"] == "faltenkraftwerk":
-			an = float(opts.get("charge", 1.0))
-		var pc: Color = def["col"]
-		if def["cat"] == "core":
-			pc = col.lerp(pc, 0.5)
-		if bool(p.get("hijack", false)):
-			# von einer Kaperer-Phage übernommen: violett eingefärbt, pulsierend
-			draw_part(ci, def["shape"], CellDesign.hex_to_px(int(p["q"]), int(p["r"])), CellDesign.dir_vec(int(p["rot"])),
-				pc.lerp(Color(0.8, 0.3, 1.0), 0.75).darkened(0.2 + sin(t * 8.0) * 0.15), t, s, 0.0)
-			continue
-		if bool(p.get("broken", false)):
-			ci.draw_circle(CellDesign.hex_to_px(int(p["q"]), int(p["r"])), s * 0.35, Color(0.15, 0.08, 0.08, 0.6))
-			continue
-		if not d.is_active(i):
-			pc = pc.darkened(0.55)
-		if organic:
-			_organic_organelle(ci, def, CellDesign.hex_to_px(int(p["q"]), int(p["r"])), CellDesign.dir_vec(int(p["rot"])), pc, col, t, s, an, i)
-			continue
-		draw_part(ci, def["shape"], CellDesign.hex_to_px(int(p["q"]), int(p["r"])), CellDesign.dir_vec(int(p["rot"])),
-			pc, t, s, an)
+	_draw_style_marks(ci, d, st, pts, col, t, ext0)
+	_draw_organelles(ci, d, col, t, s, anims, widx, opts, organic, false)
 	# 4) Umriss und Glanzlicht
 	var rim: Color = opts.get("rim", glow(col.lightened(0.35), 1.35))
 	ci.draw_polyline(closed(pts), Color(rim.r, rim.g, rim.b, 0.25), 5.0, true)
@@ -667,3 +645,78 @@ static func _draw_arrows(ci: CanvasItem, d: CellDesign) -> void:
 			arrow(ci, pos, pos - dir * s * 1.1, Color(0.4, 0.9, 1.6, 0.9), 1.3)
 		if def.has("weapon") and def["weapon"]["type"] in ["spike", "melee", "shooter"]:
 			arrow(ci, pos + dir * s * 0.4, pos + dir * s * 1.6, Color(1.7, 0.45, 0.4, 0.9), 1.3)
+
+## Stil-Merkmale auf der Membran (Zellwand, Granula, Phagenkopf, Kapsid)
+static func _draw_style_marks(ci: CanvasItem, d: CellDesign, st: String, pts: PackedVector2Array, col: Color, t: float, ext0: float, ak: float = 1.0) -> void:
+	match st:
+		"rod":
+			var wall := PackedVector2Array()
+			for q in pts:
+				wall.append(q * 0.88)
+			ci.draw_polyline(closed(wall), Color(col.r, col.g, col.b, 0.45 * ak), 1.2, true)
+		"blob":
+			for k in 14:
+				var ga: float = k * 2.39996 + t * 0.35 * float(k % 3 - 1)
+				var gr: float = ext0 * 0.2 + fposmod(k * 37.0, ext0 * 0.6)
+				ci.draw_circle(Vector2.from_angle(ga) * gr, 1.6, Color(col.r * 1.3, col.g * 1.3, col.b * 1.3, 0.45))
+		"phage":
+			_phage_head(ci, pts, col, t, ak)
+		"capsid":
+			var cr := d.capsid_r()
+			for k in 6:
+				var vo := Vector2.from_angle(k * PI / 3.0) * cr
+				var vi := Vector2.from_angle(k * PI / 3.0 + PI / 6.0) * cr * 0.5
+				var vi2 := Vector2.from_angle(k * PI / 3.0 - PI / 6.0) * cr * 0.5
+				ci.draw_line(vo, vi, Color(col.r * 1.4, col.g * 1.4, col.b * 1.4, 0.3 * ak), 1.0, true)
+				ci.draw_line(vo, vi2, Color(col.r * 1.4, col.g * 1.4, col.b * 1.4, 0.3 * ak), 1.0, true)
+				ci.draw_line(vi, vi2, Color(col.r * 1.4, col.g * 1.4, col.b * 1.4, 0.2 * ak), 1.0, true)
+
+
+## Organellen (bei shader = true glänzende Bläschen bzw. Zellkern aus dem Zell-Shader)
+static func _draw_organelles(ci: CanvasItem, d: CellDesign, col: Color, t: float, s: float, anims: Array, widx: Dictionary,
+		opts: Dictionary, organic: bool, shader: bool) -> void:
+	for i in d.parts.size():
+		var p: Dictionary = d.parts[i]
+		var def: Dictionary = PartDB.PARTS[p["inst"]["id"]]
+		if is_appendage(def["cat"], def["shape"]):
+			continue
+		var an: float = float(anims[widx[i]]) if widx.has(i) and widx[i] < anims.size() else 0.0
+		if def["shape"] == "faltenkraftwerk":
+			an = float(opts.get("charge", 1.0))
+		var pc: Color = def["col"]
+		if def["cat"] == "core":
+			pc = col.lerp(pc, 0.5)
+		if bool(p.get("hijack", false)):
+			# von einer Kaperer-Phage übernommen: violett eingefärbt, pulsierend
+			draw_part(ci, def["shape"], CellDesign.hex_to_px(int(p["q"]), int(p["r"])), CellDesign.dir_vec(int(p["rot"])),
+				pc.lerp(Color(0.8, 0.3, 1.0), 0.75).darkened(0.2 + sin(t * 8.0) * 0.15), t, s, 0.0)
+			continue
+		if bool(p.get("broken", false)):
+			ci.draw_circle(CellDesign.hex_to_px(int(p["q"]), int(p["r"])), s * 0.35, Color(0.15, 0.08, 0.08, 0.6))
+			continue
+		if not d.is_active(i):
+			pc = pc.darkened(0.55)
+		if shader and organic:
+			_shader_organelle(ci, def, CellDesign.hex_to_px(int(p["q"]), int(p["r"])), CellDesign.dir_vec(int(p["rot"])), pc, col, t, s, an, i)
+			continue
+		if organic:
+			_organic_organelle(ci, def, CellDesign.hex_to_px(int(p["q"]), int(p["r"])), CellDesign.dir_vec(int(p["rot"])), pc, col, t, s, an, i)
+			continue
+		draw_part(ci, def["shape"], CellDesign.hex_to_px(int(p["q"]), int(p["r"])), CellDesign.dir_vec(int(p["rot"])),
+			pc, t, s, an)
+
+
+## Organelle im Shader-Look: Zellkern als großes, gemasertes Bläschen, Organellen als kleine Perlen
+static func _shader_organelle(ci: CanvasItem, def: Dictionary, pos: Vector2, d: Vector2, pc: Color, col: Color, t: float, s: float, an: float, i: int) -> void:
+	if def["cat"] == "core":
+		var nc: Color = col.lerp(Color(0.62, 0.45, 1.0), 0.55)
+		CellBody.nucleus(ci, pos, s * 0.85, s * 0.74, t * 0.15 + i, nc, 60 + i)
+		return
+	var oc := _tone(pc, col, 0.35)
+	if def["shape"] == "faltenkraftwerk" or def["cat"] == "weapon":
+		draw_part(ci, def["shape"], pos, d, oc, t, s, an)
+		return
+	var ang: float = d.angle() + sin(t * 0.7 + i) * 0.2
+	var elong: float = 1.6 if def["shape"] in ["mito", "chloro", "golgi", "secretor", "symbiont"] else 1.0
+	var fire: float = 1.0 + an * 0.8
+	CellBody.nucleus(ci, pos, s * 0.42 * elong, s * 0.36, ang, Color(oc.r * fire, oc.g * fire, oc.b * fire), 80 + i)

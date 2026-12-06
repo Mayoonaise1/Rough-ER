@@ -109,6 +109,7 @@ func setup(p_arena) -> void:
 	z_index = -5
 	over = Node2D.new()
 	over.z_index = 8
+	over.material = CellBody.material()
 	over.draw.connect(_draw_over)
 	# Fresszelle per Shader (Plasma, Membran, Kern, Vakuolen, goldene Falte)
 	mac_node = Node2D.new()
@@ -1082,21 +1083,24 @@ func _draw_neu(c, d: Dictionary, i: int) -> void:
 		if str(d.get("st", "")) == "lunge":
 			rr *= 1.0 + 0.25 * maxf(0.0, Vector2.from_angle(a).dot(d["dir"]))
 		pts.append(pos + Vector2.from_angle(a) * rr)
-	Vis.blob(over, pos, r * 2.0, Color(0.6, 0.7, 1.0, 0.12))
-	over.draw_colored_polygon(pts, Color(0.62, 0.74, 0.92, 0.42 + c.flash * 0.3))
-	over.draw_polyline(PartDraw.closed(pts), Color(0.85, 0.95, 1.3, 0.75), 2.0, true)
+	# durchscheinender, knubbeliger Zellkörper und gelappter violetter Kern (Zell-Shader)
+	var bumpy := PackedVector2Array()
+	for j in pts.size():
+		var a2: float = TAU * j / pts.size()
+		bumpy.append((pts[j] - pos) * (1.0 + 0.05 * absf(sin(a2 * 6.0 + i * 1.3))))
+	CellBody.body(over, bumpy, Color(0.45, 0.62, 0.85, 1.0).lerp(Color(1.2, 1.2, 1.3), c.flash * 0.6), 31 + i, pos)
 	# Granula
 	for j in 7:
-		var gp: Vector2 = pos + Vector2.from_angle(j * 2.4 + i) * r * 0.62
-		over.draw_circle(gp, 2.2, Color(0.95, 0.95, 1.1, 0.5))
+		var gp: Vector2 = pos + Vector2.from_angle(j * 2.4 + i + t * 0.2) * r * (0.45 + 0.2 * sin(j * 1.7))
+		over.draw_circle(gp, 1.8, Color(0.95, 1.0, 1.1, 0.45))
 	# gelappter violetter Kern; vor dem Vorstoß verdichtet
-	var lob: float = r * lerpf(0.42, 0.18, k)
+	var lob: float = r * lerpf(0.36, 0.16, k)
 	var base_a: float = c.rotation + PI
-	for j in 4:
-		var a: float = base_a + (j - 1.5) * 0.9
+	for j in 3:
+		var a: float = base_a + (j - 1.0) * 1.15
 		var lp: Vector2 = pos + Vector2.from_angle(a) * lob
-		over.draw_circle(lp, r * lerpf(0.24, 0.28, k), Color(0.5, 0.22, 0.8, 0.9))
-		over.draw_circle(lp + Vector2(-1.5, -1.5), r * 0.1, Color(0.8, 0.55, 1.2, 0.8))
+		var lr: float = r * lerpf(0.27, 0.3, k)
+		CellBody.nucleus(over, lp, lr, lr * 0.82, a + t * 0.3, Color(0.5, 0.26, 0.88), 40 + i * 3 + j)
 	if k > 0.0:
 		over.draw_arc(pos, r * (1.6 - k * 0.5), 0, TAU, 24, Color(1.5, 0.7, 1.8, 0.3 + k * 0.5), 2.0, true)
 	if i == 1 and float(d.get("hold", 0.0)) > 0.3:
