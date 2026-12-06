@@ -8,6 +8,8 @@ const HALO := 1.4
 
 static var _mat: ShaderMaterial = null
 
+static var _faecher_indizes: Dictionary = {}
+
 
 static func material() -> ShaderMaterial:
 	if _mat == null:
@@ -58,7 +60,6 @@ static func _fan(ci: CanvasItem, center: Vector2, pts: PackedVector2Array, col: 
 	var points := PackedVector2Array()
 	var uvs := PackedVector2Array()
 	var cols := PackedColorArray()
-	var idx := PackedInt32Array()
 	points.append(center)
 	uvs.append(Vector2(sx, mode + clampf(ravg, 1.0, 999.0) / 1000.0))
 	cols.append(col)
@@ -72,9 +73,10 @@ static func _fan(ci: CanvasItem, center: Vector2, pts: PackedVector2Array, col: 
 		points.append(center + (q - center) * halo)
 		uvs.append(Vector2(sx + halo, mode + rl2 / 1000.0))
 		cols.append(col)
-	for i in n:
-		var j: int = (i + 1) % n
-		idx.append_array([0, 1 + i, 1 + j])
-		idx.append_array([1 + i, 1 + n + i, 1 + j])
-		idx.append_array([1 + j, 1 + n + i, 1 + n + j])
-	RenderingServer.canvas_item_add_triangle_array(ci.get_canvas_item(), idx, points, cols, uvs)
+	if not _faecher_indizes.has(n):
+		var idx := PackedInt32Array()
+		for i in n:
+			var j := (i + 1) % n
+			idx.append_array([0, 1 + i, 1 + j, 1 + i, 1 + n + i, 1 + j, 1 + j, 1 + n + i, 1 + n + j])
+		_faecher_indizes[n] = idx
+	RenderingServer.canvas_item_add_triangle_array(ci.get_canvas_item(), _faecher_indizes[n], points, cols, uvs)

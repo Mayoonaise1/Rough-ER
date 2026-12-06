@@ -88,12 +88,27 @@ func _run() -> void:
 		var cg := CanvasLayer.new()
 		cg.layer = 60
 		var gal: Node = load("res://tests/part_style_gallery.gd").new()
-		gal.close_design = 1
+		gal.close_design = 2
 		cg.add_child(gal)
 		get_tree().root.add_child(cg)
 		await wait(0.6)
-		await shot("teile_angriff")
+		await shot("teile_kacheln")
 		cg.queue_free()
+		await get_tree().process_frame
+		Run.autopilot = false
+		main.start_run("amoebe", "pfeil")
+		await wait(0.5)
+		var arena = main.arena
+		for n in 3:
+			var id: String = ["mouth", "toxin", "mito"][n]
+			arena._spawn_part_pickup(PartDB.make_inst(id, 1), arena.player.position + Vector2(90.0 * (n - 1), -105))
+		await wait(0.3)
+		await shot("teile_beute")
+		for id in ["sichelkiefer", "schubgeissel", "mito", "chitin"]:
+			Run.inventory.append(PartDB.make_inst(id, 1))
+		main.open_editor()
+		await wait(0.4)
+		await shot("teile_editor")
 		print("AUTOTEST FERTIG")
 		get_tree().quit()
 		return
@@ -1109,8 +1124,12 @@ func _level_shot(b: String) -> void:
 	main.start_run("amoebe", "pfeil")
 	await wait(0.3)
 	main._enter_room({"type": "combat", "biome": b, "segment": int(PartDB.BIOMES[b]["seg"]), "room_index": 1})
-	await wait(2.5)
 	var a = main.arena
+	# Die Testzelle soll für die Aufnahme in allen sechs Biomen verfügbar bleiben.
+	a.player.hp_mult = 100.0
+	a.player.refresh_stats()
+	a.player.hp = a.player.max_hp
+	await wait(2.5)
 	var far = null
 	for o in a.obstacles:
 		if far == null or (o["pos"] as Vector2).length() > (far["pos"] as Vector2).length():

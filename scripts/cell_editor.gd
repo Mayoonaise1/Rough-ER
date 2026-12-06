@@ -509,6 +509,18 @@ func _find_inv(id: String) -> int:
 	return -1
 
 
+func _vorschau_teil(def: Dictionary, h: Vector2i, rot: int, farbe: Color, umriss: PackedVector2Array) -> void:
+	var pos := CellDesign.hex_to_px(h.x, h.y)
+	var dir := CellDesign.dir_vec(rot)
+	if PartDraw.is_appendage(def["cat"], def["shape"]):
+		pos = PartArt.anchor(umriss, pos, dir)
+		if def["shape"] == "eye":
+			pos += dir * CellDesign.HEX * 0.40
+	var gewebe := design.color
+	gewebe.a = farbe.a
+	PartArt.draw(self, def["shape"], pos, dir, farbe, t, CellDesign.HEX, 0.0, gewebe)
+
+
 func _place_rot(h: Vector2i) -> int:
 	return posmod(CellDesign.outward_rot(h.x, h.y) + rot_offset, 6)
 
@@ -616,7 +628,8 @@ func _draw() -> void:
 		var pc: Color = def["col"] if ok else Color(1.0, 0.3, 0.3)
 		pc.a = 0.75
 		var rot := _place_rot(hover_hex)
-		PartDraw.draw_part(self, def["shape"], CellDesign.hex_to_px(hover_hex.x, hover_hex.y), CellDesign.dir_vec(rot), pc, t, CellDesign.HEX)
+		var umriss := design.outline(t)
+		_vorschau_teil(def, hover_hex, rot, pc, umriss)
 		var hp := CellDesign.hex_to_px(hover_hex.x, hover_hex.y)
 		var dv := CellDesign.dir_vec(rot)
 		if def.has("thrust") or (def.has("weapon") and def["weapon"]["type"] == "dash"):
@@ -629,13 +642,13 @@ func _draw() -> void:
 				var sp: Vector2i = spots[k]
 				var rc2: Color = def["col"]
 				rc2.a = 0.35
-				PartDraw.draw_part(self, def["shape"], CellDesign.hex_to_px(sp.x, sp.y), CellDesign.dir_vec(posmod(rot + k * 2, 6)), rc2, t, CellDesign.HEX)
+				_vorschau_teil(def, sp, posmod(rot + k * 2, 6), rc2, umriss)
 		elif symmetry:
 			var mh := CellDesign.mirror_hex(hover_hex)
 			if mh != hover_hex and design.can_place(mh.x, mh.y) and _find_inv_except(inst["id"], selected) >= 0:
 				var mc: Color = def["col"]
 				mc.a = 0.35
-				PartDraw.draw_part(self, def["shape"], CellDesign.hex_to_px(mh.x, mh.y), CellDesign.dir_vec(CellDesign.mirror_rot(rot)), mc, t, CellDesign.HEX)
+				_vorschau_teil(def, mh, CellDesign.mirror_rot(rot), mc, umriss)
 	draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
 	var font := ThemeDB.fallback_font
 	var top := grid_center + Vector2(0, -grid_px - 12)

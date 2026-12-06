@@ -2,16 +2,16 @@
 
 importer="texture"
 type="CompressedTexture2D"
-uid="uid://c1qut88lt86ka"
-path="res://.godot/imported/stil_1.png-04dc6b1cfa8c644546fa31ac978eb19b.ctex"
+uid="uid://cnb80s0lopnkx"
+path="res://.godot/imported/gewebe.png-87d280eb066901d164a2d374cb5781e1.ctex"
 metadata={
 "vram_texture": false
 }
 
 [deps]
 
-source_file="res://assets/teile_studie/stil_1.png"
-dest_files=["res://.godot/imported/stil_1.png-04dc6b1cfa8c644546fa31ac978eb19b.ctex"]
+source_file="res://assets/zellteile/gewebe.png"
+dest_files=["res://.godot/imported/gewebe.png-87d280eb066901d164a2d374cb5781e1.ctex"]
 
 [params]
 

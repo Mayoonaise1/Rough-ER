@@ -2,16 +2,16 @@
 
 importer="texture"
 type="CompressedTexture2D"
-uid="uid://dj5byb68t4q1a"
-path="res://.godot/imported/stil_2.png-1ec6832a39d9adf10c14b5af35cdc223.ctex"
+uid="uid://by2ufqo44468j"
+path="res://.godot/imported/akzente.png-b8d9ec7c7584209c7840e103f38fd2f9.ctex"
 metadata={
 "vram_texture": false
 }
 
 [deps]
 
-source_file="res://assets/teile_studie/stil_2.png"
-dest_files=["res://.godot/imported/stil_2.png-1ec6832a39d9adf10c14b5af35cdc223.ctex"]
+source_file="res://assets/zellteile/akzente.png"
+dest_files=["res://.godot/imported/akzente.png-b8d9ec7c7584209c7840e103f38fd2f9.ctex"]
 
 [params]
 

@@ -1,51 +1,23 @@
 extends Node2D
-## Materialvergleich am selben Zellaufbau in Nahaufnahme und Spielgröße.
+## Stil F über die regulären Zeichenpfade der Zellen und Inventarkacheln.
 
-var close_design := -1  ## 1 zeigt den Angriff am Ende seiner Bewegung.
+var close_design := -1  ## 2 zeigt sämtliche Kacheln, sonst Ruhe und Angriff in zwei Maßstäben.
 
 
 class Sample extends Node2D:
 	var d: CellDesign
 	var t := 0.0
-	var st := 0
-	var anims := [0.0, 0.0, 0.0, 0.0, 0.0, 0.0]
-
-	var stoff := ShaderMaterial.new()
+	var angriff := 0.0
 
 	func _ready() -> void:
-		stoff.shader = preload("res://assets/shaders/teile_membran.gdshader")
-		material = stoff
-		stoff.set_shader_parameter("grund", d.color)
-		stoff.set_shader_parameter("variante", float(st - 1))
+		material = CellBody.material()
 
 	func _process(delta: float) -> void:
 		t += delta
 		queue_redraw()
 
 	func _draw() -> void:
-		var pts := d.outline(t)
-		var radii := PackedFloat32Array()
-		for q in pts:
-			radii.append(q.length())
-		var axes := PackedVector4Array()
-		var colors := PackedVector4Array()
-		for teil in d.parts:
-			var id: String = teil["inst"]["id"]
-			if id == "nucleus":
-				continue
-			var pos := CellDesign.hex_to_px(teil["q"], teil["r"])
-			var dir := CellDesign.dir_vec(teil["rot"])
-			if id != "mito":
-				pos = PartArt.anchor(pts, pos, dir)
-			var col: Color = PartDB.PARTS[id]["col"]
-			axes.append(Vector4(pos.x, pos.y, dir.x, dir.y))
-			colors.append(Vector4(col.r, col.g, col.b, col.a))
-		stoff.set_shader_parameter("radien", radii)
-		stoff.set_shader_parameter("achsen", axes)
-		stoff.set_shader_parameter("farben", colors)
-		stoff.set_shader_parameter("phase", t)
-		stoff.set_shader_parameter("biss", anims[0])
-		draw_rect(Rect2(-108, -96, 216, 192), Color.WHITE)
+		PartDraw.draw_cell(self, d, t, {"organic": true, "anims": [angriff, angriff]})
 
 
 static func _design(arch: String, col: Color, parts: Array) -> CellDesign:
@@ -62,6 +34,20 @@ static func _design(arch: String, col: Color, parts: Array) -> CellDesign:
 		var rot: int = CellDesign.outward_rot(q, r) if pp.size() < 4 else int(pp[3])
 		d.add_part(PartDB.make_inst(pp[0], 1, rng), q, r, rot)
 	return d
+
+
+## Prüft Innen- und Außenmontage an einem gewellten Zellrand für jede Hexrichtung.
+static func _pruefe_ansaetze(design: CellDesign) -> void:
+	var rand := design.outline(1.7)
+	for rot in 6:
+		var dir := CellDesign.dir_vec(rot)
+		for p: Vector2 in [Vector2.ZERO, dir * 100.0, dir.orthogonal() * 9.0, dir.orthogonal() * 140.0]:
+			var hit := PartArt.socket(rand, p, dir)
+			var q := Vector2(hit.x, hit.y)
+			var i := int(hit.z)
+			var auf_kante := Geometry2D.get_closest_point_to_segment(q, rand[i], rand[(i + 1) % rand.size()])
+			assert(q.distance_to(auf_kante) < 0.001)
+			assert(not Geometry2D.is_point_in_polygon(q + dir * 0.05, rand))
 
 
 func _label(value: String, pos: Vector2, size_px: int, tint: Color) -> void:
@@ -81,24 +67,35 @@ func _ready() -> void:
 	var design := _design("amoebe", Color(0.42, 0.86, 0.69), [
 		["mouth", 1, 0], ["toxin", 1, -1], ["flagellum", -1, 0],
 		["fin", -1, 1], ["mito", 0, 1]])
+	_pruefe_ansaetze(design)
 	var ink := Color("#ebf4eb")
 	var muted := Color("#98bdb5")
-	_label("Rough:ER   /   Zellteile", Vector2(48, 25), 27, muted)
+	if close_design == 2:
+		_label("Rough:ER   /   Alle 52 Zeichenformen", Vector2(32, 8), 27, ink)
+		var gesehen := {}
+		for id in PartDB.PARTS:
+			var def: Dictionary = PartDB.PARTS[id]
+			var shape: String = def["shape"]
+			if gesehen.has(shape):
+				continue
+			assert(PartArt.FORM.has(shape), "Fehlende Form " + shape)
+			var n := gesehen.size()
+			gesehen[shape] = true
+			var tile := PartTile.new().setup(PartDB.make_inst(id, 1))
+			tile.position = Vector2(24 + (n % 8) * 195, 59 + floori(n / 8.0) * 118)
+			tile.size = Vector2(183, 103)
+			add_child(tile)
+		assert(gesehen.size() == PartArt.FORM.size())
+		return
+	_label("Rough:ER   /   Zellteile im Spiel", Vector2(48, 25), 27, muted)
 	for j in 2:
 		var offset := 800 * j
-		_label(["E   Dezente Akzente", "F   Deutliche Akzente"][j], Vector2(offset + 48, 80), 42, ink)
-		var sample := Sample.new()
-		sample.d = design
-		sample.st = j + 1
-		sample.position = Vector2(offset + 405, 430)
-		sample.scale = Vector2.ONE * 3.65
-		if close_design == 1:
-			sample.anims.fill(1.0)
-		add_child(sample)
-		var small := Sample.new()
-		small.d = design
-		small.st = j + 1
-		small.position = Vector2(offset + 396, 750)
-		small.anims = sample.anims
-		add_child(small)
+		_label(["Ruhe", "Angriff"][j], Vector2(offset + 48, 80), 42, ink)
+		for klein in [false, true]:
+			var sample := Sample.new()
+			sample.d = design
+			sample.angriff = float(j)
+			sample.position = Vector2(offset + 402, 750 if klein else 430)
+			sample.scale = Vector2.ONE * (1.0 if klein else 3.65)
+			add_child(sample)
 		_label("Spielgröße  ·  16 px je Hex", Vector2(offset + 270, 826), 20, muted)
