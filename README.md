@@ -215,7 +215,8 @@ scripts/
   immune_fight.gd      Endboss: Gefäßgabel, Fresszelle, Granulozyten, Serum, Herzschläge
   vis.gd               Weiche Texturen (Blobs, Bokeh) für Partikel und Schatten
   hud.gd, fx_layer.gd, parallax_field.gd, projectile.gd, pickup.gd, interactable.gd, cell_preview.gd
-assets/shaders/        agar.gdshader (Nährboden), post.gdshader (Okular-Nachbearbeitung)
+assets/shaders/        agar.gdshader (Nährboden), post.gdshader (Okular-Nachbearbeitung),
+                      macrophage.gdshader (Fresszelle des Endbosses, pro Pixel gerendert)
 assets/fonts/          Exo 2 (OFL)
 tools/make_icon.tscn   Rendert icon.png mit dem Zeichencode des Spiels; icon.ico (Windows) entsteht daraus
 icon.png, icon.ico     Spiel- und Exe-Icon: die Bakterie im Level-Look in der Petrischale
@@ -261,6 +262,6 @@ Spore-Kreativität trifft Dead-Cells-Tempo. Jeder Lauf beginnt mit einer simplen
 godot --path . res://tests/autoplay.tscn -- <ausgabeordner>
 ```
 
-Mit `-- <ausgabeordner> e6` läuft nur der kurze Abschnitt zu Phage, Stammbaum, Nachfahren, Sporenkapsel und Zellcodes, mit `e7` nur Endosymbiose, Kolonie, Vielzelligkeit, Mutationsfehler und Kaperer-Phagen, mit `e8` nur die fünf Medikamenten-Bosse (zuerst als Galerie) und der Tab-Schutz, mit `gal` nur die Galerie, mit `form` die neuen Gegner und Teile aus dem Designpaket (Galerien, Kämpfe gegen Grund- und Eliteform, Spielzellen mit den drei Zellformen). Mit `neu` laufen Zellformwahl, Editor-Kacheln, Mutationsstation, Archetypen im Editor- und Level-Look, Boss-Vorschau sowie Speichern und Fortsetzen. Mit `immun` laufen der Unfall nach dem Kern-Boss, alle vier Phasen des Endbosses, Durchbruch, Flucht und Siegbild, vorher eine Stichprobe zur Boss-Verteilung. Mit `look` entsteht das ursprüngliche Vorschaubild zum Level-Look (`tests/cell_look_preview.gd`).
+Mit `-- <ausgabeordner> e6` läuft nur der kurze Abschnitt zu Phage, Stammbaum, Nachfahren, Sporenkapsel und Zellcodes, mit `e7` nur Endosymbiose, Kolonie, Vielzelligkeit, Mutationsfehler und Kaperer-Phagen, mit `e8` nur die fünf Medikamenten-Bosse (zuerst als Galerie) und der Tab-Schutz, mit `gal` nur die Galerie, mit `form` die neuen Gegner und Teile aus dem Designpaket (Galerien, Kämpfe gegen Grund- und Eliteform, Spielzellen mit den drei Zellformen). Mit `neu` laufen Zellformwahl, Editor-Kacheln, Mutationsstation, Archetypen im Editor- und Level-Look, Boss-Vorschau sowie Speichern und Fortsetzen. Mit `immun` laufen der Unfall nach dem Kern-Boss, alle vier Phasen des Endbosses, Durchbruch, Flucht und Siegbild, vorher eine Stichprobe zur Boss-Verteilung. Mit `fresszelle` entstehen Nahaufnahmen der Fresszelle (Ruhe, Fangarme, offene Falte, Kerben, normaler Zoom), um ihren Shader-Look zu prüfen. Mit `look` entsteht das ursprüngliche Vorschaubild zum Level-Look (`tests/cell_look_preview.gd`).
 
 Der Testordner ist vom Windows-Export ausgeschlossen.

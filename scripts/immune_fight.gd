@@ -48,6 +48,10 @@ var beats := 0
 var pulse := 0.0  # Herzschlag-Puls 0..1 (Wände, Strömung)
 var surge := 0.0
 var over: Node2D
+var mac_node: Node2D
+var mac_mat: ShaderMaterial
+var mac_arm_a := PackedVector2Array([Vector2.ZERO, Vector2.ZERO, Vector2.ZERO, Vector2.ZERO])
+var mac_arm_b := PackedVector2Array([Vector2.ZERO, Vector2.ZERO, Vector2.ZERO, Vector2.ZERO])
 
 # Fresszelle
 var mac: Cell = null
@@ -104,8 +108,17 @@ func setup(p_arena) -> void:
 	rng.randomize()
 	z_index = -5
 	over = Node2D.new()
-	over.z_index = 7
+	over.z_index = 8
 	over.draw.connect(_draw_over)
+	# Fresszelle per Shader (Plasma, Membran, Kern, Vakuolen, goldene Falte)
+	mac_node = Node2D.new()
+	mac_node.z_index = 7
+	mac_mat = ShaderMaterial.new()
+	mac_mat.shader = load("res://assets/shaders/macrophage.gdshader")
+	mac_node.material = mac_mat
+	mac_node.draw.connect(_draw_mac_quad)
+	mac_node.visible = false
+	arena.add_child(mac_node)
 	arena.add_child(over)
 	for i in 70:
 		tissue.append({"p": Vector2(rng.randf_range(-1500, 1500), rng.randf_range(-1800, 1700)), "r": rng.randf_range(60, 220),
@@ -246,6 +259,7 @@ func _process(delta: float) -> void:
 		banner_t += delta
 	fold_k = move_toward(fold_k, 1.0 if fold_open > 0.0 else 0.0, delta * 5.0)
 	deflect_t = maxf(0.0, deflect_t - delta)
+	_update_mac_shader()
 	queue_redraw()
 	over.queue_redraw()
 
@@ -1007,6 +1021,8 @@ func _draw() -> void:
 			draw_colored_polygon(PartDraw.ellipse(pos, rr * 0.5, rr * 0.38, rot, 14), Color(0.32, 0.03, 0.07, a))
 	# Schleuse am Übergang zum Auslauf
 	_draw_valve()
+	if mac != null and is_instance_valid(mac):
+		Vis.blob(self, mac.position + Vector2(16, 26), MAC_R * 1.8, Color(0, 0, 0, 0.4 * mac_a))
 
 
 func _draw_valve() -> void:
@@ -1087,159 +1103,71 @@ func _draw_neu(c, d: Dictionary, i: int) -> void:
 		over.draw_arc(pos, r * 1.4, 0, TAU, 24, Color(1.2, 0.8, 1.6, 0.35), 1.5, true)
 
 
-## Umriss der Fresszelle in Weltkoordinaten (mit dünnem Hinterrand während des Zugriffs)
-func _mac_outline() -> PackedVector2Array:
-	var pts := PackedVector2Array()
-	var pos: Vector2 = mac.position
-	var n := 72
-	for j in n:
-		var a: float = TAU * j / n
-		var la: float = a - mac_rot
-		var rr: float = MAC_R * (1.0 + 0.08 * sin(3.0 * a + t * 0.9) + 0.06 * sin(5.0 * a - t * 1.3) + 0.03 * sin(9.0 * a + t * 2.0) + 0.018 * sin(17.0 * a - t * 3.0))
-		# Ausläufer nach vorn, hinten dünner (das Innere fließt in die Arme)
-		var fwd: float = cos(la)
-		rr *= 1.0 + 0.1 * fwd - arm_k * 0.14 * maxf(0.0, -fwd)
-		rr *= 1.0 + pulse * 0.02
-		pts.append(pos + Vector2.from_angle(a) * rr)
-	return pts
-
-
-func _arm_poly(base_ang: float, tip: Vector2, side: float) -> PackedVector2Array:
-	var pos: Vector2 = mac.position
-	var b: Vector2 = pos + Vector2.from_angle(base_ang) * MAC_R * 0.8
-	# geöffnete Arme klappen beim Schließen zur Mitte
-	var tp: Vector2 = b.lerp(tip + (tip - b).orthogonal().normalized() * side * 60.0 * (1.0 - close_k), arm_k)
+## Vier Punkte entlang eines Fangarms (relativ zur Fresszelle) für den Shader.
+## Geöffnete Arme klappen beim Schließen zur Mitte.
+func _arm_pts(base_ang: float, tip: Vector2, side: float) -> PackedVector2Array:
+	var b: Vector2 = Vector2.from_angle(base_ang) * MAC_R * 0.8
+	var tl: Vector2 = tip - mac.position
+	var tp: Vector2 = b.lerp(tl + (tl - b).orthogonal().normalized() * side * 60.0 * (1.0 - close_k), arm_k)
 	var ctrl: Vector2 = (b + tp) * 0.5 + (tp - b).orthogonal().normalized() * side * 40.0
-	var left := PackedVector2Array()
-	var right := PackedVector2Array()
-	var steps := 10
-	for k in steps + 1:
-		var s: float = float(k) / steps
-		var q: Vector2 = b.lerp(ctrl, s).lerp(ctrl.lerp(tp, s), s)
-		var q2: Vector2 = b.lerp(ctrl, minf(1.0, s + 0.05)).lerp(ctrl.lerp(tp, minf(1.0, s + 0.05)), minf(1.0, s + 0.05))
-		var dir: Vector2 = (q2 - q).normalized() if q2.distance_to(q) > 0.01 else (tp - b).normalized()
-		var w: float = lerpf(44.0, 30.0, s)
-		left.append(q + dir.orthogonal() * w)
-		right.append(q - dir.orthogonal() * w)
 	var out := PackedVector2Array()
-	out.append_array(left)
-	# stumpfes Ende
-	var end_dir: Vector2 = (tp - ctrl).normalized()
-	for k in range(1, 8):
-		var a: float = end_dir.orthogonal().angle() - PI * k / 8.0
-		out.append(tp + Vector2.from_angle(a) * 30.0)
-	right.reverse()
-	out.append_array(right)
+	for k in 4:
+		var s: float = k / 3.0
+		out.append(b.lerp(ctrl, s).lerp(ctrl.lerp(tp, s), s))
 	return out
 
 
-func _draw_mac() -> void:
-	var pos: Vector2 = mac.position
-	var a: float = mac_a
-	var body := _mac_outline()
+## Zeichenfläche für den Shader (deckt Körper und ausgestreckte Arme ab)
+func _draw_mac_quad() -> void:
+	if mac == null or not is_instance_valid(mac):
+		return
+	var ext: float = MAC_R * 1.4 + 140.0
+	var r := Rect2(-ext, -ext, ext * 2.0, ext * 2.0)
 	if arm_k > 0.02:
-		var arms: Array = [_arm_poly(grab_dir - 0.45, tip_a, -1.0), _arm_poly(grab_dir + 0.45, tip_b, 1.0)]
-		for ap in arms:
-			var merged := Geometry2D.merge_polygons(body, ap)
-			var best_a := 0.0
-			for m in merged:
-				var ar: float = absf(_area(m))
-				if ar > best_a:
-					best_a = ar
-					body = m
-	# Leuchthof und Schatten
-	Vis.blob(over, pos + Vector2(14, 22), MAC_R * 1.7, Color(0, 0, 0, 0.35 * a))
-	Vis.blob(over, pos, MAC_R * 2.2, Color(0.6, 0.75, 1.0, 0.1 * a))
-	# milchig durchscheinender Körper in Schichten
-	over.draw_colored_polygon(body, Color(0.75, 0.84, 0.95, 0.3 * a + mac.flash * 0.15))
-	var inner := PackedVector2Array()
-	for q in body:
-		inner.append(pos + (q - pos) * 0.84)
-	over.draw_colored_polygon(inner, Color(0.82, 0.8, 1.0, 0.16 * a))
-	# irisierende Schlieren
-	for j in 5:
-		var ang: float = mac_rot + j * 1.3 + sin(t * 0.4 + j) * 0.3
-		var sc: Color = [Color(0.6, 1.0, 1.0), Color(0.9, 0.7, 1.2), Color(1.0, 1.0, 0.85)][j % 3]
-		over.draw_arc(pos + Vector2.from_angle(ang) * MAC_R * 0.3, MAC_R * (0.45 + j * 0.06), ang, ang + 1.2, 16, Color(sc.r, sc.g, sc.b, 0.22 * a), 3.0, true)
-	# Vakuolen und Granula
-	for j in 7:
-		var vp: Vector2 = pos + Vector2.from_angle(mac_rot + 0.6 + j * 0.85 + sin(t * 0.5 + j) * 0.1) * MAC_R * (0.5 + 0.2 * sin(j * 1.7))
-		var vr: float = 8.0 + (j % 3) * 5.0
-		over.draw_circle(vp, vr, Color(0.7, 0.85, 1.0, 0.22 * a))
-		over.draw_arc(vp, vr, 0, TAU, 14, Color(0.95, 1.0, 1.2, 0.5 * a), 1.2, true)
-		over.draw_circle(vp + Vector2(-vr * 0.35, -vr * 0.35), vr * 0.25, Color(1, 1, 1, 0.55 * a))
-	var gc: Vector2 = pos + Vector2.from_angle(mac_rot + 2.4) * MAC_R * 0.42
-	for j in 9:
-		over.draw_circle(gc + Vector2.from_angle(j * 0.7) * (4.0 + (j % 3) * 5.0), 4.5, Color(1.0, 0.97, 0.85, 0.5 * a))
-	# großer violetter Kern, hinten
-	var nc: Vector2 = pos - Vector2.from_angle(mac_rot) * MAC_R * 0.18
-	over.draw_colored_polygon(PartDraw.ellipse(nc, MAC_R * 0.42, MAC_R * 0.34, mac_rot + 0.4, 24), Color(0.55, 0.38, 0.85, 0.42 * a))
-	over.draw_colored_polygon(PartDraw.ellipse(nc, MAC_R * 0.3, MAC_R * 0.24, mac_rot + 0.4, 20), Color(0.7, 0.5, 1.0, 0.35 * a))
-	Vis.blob(over, nc, MAC_R * 0.45, Color(1.5, 1.15, 1.9, 0.55 * a))
-	Vis.blob(over, nc, MAC_R * 0.16, Color(2.2, 2.0, 2.4, 0.6 * a))
-	# Membran
-	over.draw_polyline(PartDraw.closed(body), Color(0.92, 0.96, 1.25, 0.75 * a), 2.5, true)
-	over.draw_polyline(PartDraw.closed(inner), Color(0.8, 0.9, 1.1, 0.18 * a), 1.5, true)
-	# goldene Membranfalte (Trefferzone)
-	_draw_fold(a)
+		for pts in [mac_arm_a, mac_arm_b]:
+			for q in pts:
+				r = r.expand(q + Vector2(170, 170)).expand(q - Vector2(170, 170))
+	mac_node.draw_rect(r, Color.WHITE)
+
+
+func _update_mac_shader() -> void:
+	if mac == null or not is_instance_valid(mac):
+		mac_node.visible = false
+		return
+	mac_node.visible = true
+	mac_node.position = mac.position
+	if arm_k > 0.02:
+		mac_arm_a = _arm_pts(grab_dir - 0.45, tip_a, -1.0)
+		mac_arm_b = _arm_pts(grab_dir + 0.45, tip_b, 1.0)
+	var m := mac_mat
+	m.set_shader_parameter("R", MAC_R)
+	m.set_shader_parameter("rot", mac_rot)
+	m.set_shader_parameter("tm", t)
+	m.set_shader_parameter("pulse", pulse)
+	m.set_shader_parameter("alpha", mac_a)
+	m.set_shader_parameter("flash", mac.flash)
+	m.set_shader_parameter("arm_k", arm_k)
+	m.set_shader_parameter("arm_a", mac_arm_a)
+	m.set_shader_parameter("arm_b", mac_arm_b)
+	var show_dir: bool = fold_k > 0.01 or phase == 4
+	m.set_shader_parameter("fold_dir", fold_dir if show_dir else mac_rot + PI * 0.75)
+	m.set_shader_parameter("fold_open", fold_k)
+	m.set_shader_parameter("fold_show", 1.0)
+	var nv := Vector3(-1, -1, -1)
+	if phase == 4:
+		nv = Vector3(float(notches[0]) / NOTCH_HP, float(notches[1]) / NOTCH_HP, float(notches[2]) / NOTCH_HP)
+	m.set_shader_parameter("notches", nv)
+	m.set_shader_parameter("nuc", -Vector2.from_angle(mac_rot) * MAC_R * 0.18)
+	mac_node.queue_redraw()
+
+
+func _draw_mac() -> void:
 	# Vorwarnung beim Zugriff: Zielzone
 	if m_state in ["reach", "w_reach"]:
 		var mid: Vector2 = (tip_a + tip_b) * 0.5
 		var kk: float = 1.0 - clampf(st / TELE, 0.0, 1.0)
 		over.draw_arc(mid, 85.0, 0, TAU, 32, Color(1.6, 1.6, 1.8, 0.15 + kk * 0.35), 2.0, true)
 		over.draw_line(tip_a, tip_b, Color(1.4, 1.4, 1.6, 0.12 + kk * 0.25), 2.0, true)
-
-
-static func _area(pts: PackedVector2Array) -> float:
-	var s := 0.0
-	for i in pts.size():
-		var a: Vector2 = pts[i]
-		var b: Vector2 = pts[(i + 1) % pts.size()]
-		s += a.x * b.y - b.x * a.y
-	return s * 0.5
-
-
-func _draw_fold(a: float) -> void:
-	var pos: Vector2 = mac.position
-	var fd: float = fold_dir
-	var open: float = fold_k
-	var show_dir: bool = open > 0.01 or phase == 4
-	if not show_dir:
-		# geschlossen: nur eine schwache Goldnaht an der Flanke hinter der Blickrichtung
-		fd = mac_rot + PI * 0.75
-	var r0: float = MAC_R * 0.97
-	var half: float = 0.55
-	var outer := PackedVector2Array()
-	var inner := PackedVector2Array()
-	var n := 14
-	for j in n + 1:
-		var ang: float = fd - half + 2.0 * half * j / n
-		var thick: float = sin(PI * j / n) * MAC_R * (0.1 + 0.12 * open)
-		outer.append(pos + Vector2.from_angle(ang) * r0)
-		inner.append(pos + Vector2.from_angle(ang) * (r0 - thick))
-	var poly := PackedVector2Array()
-	poly.append_array(outer)
-	var rin := inner.duplicate()
-	rin.reverse()
-	poly.append_array(rin)
-	var col: Color = Color(0.85, 0.55, 0.2, 0.35 * a).lerp(Color(2.3, 1.45, 0.45, 0.95 * a), open)
-	if open > 0.0:
-		Vis.blob(over, pos + Vector2.from_angle(fd) * r0 * 0.92, MAC_R * 0.55, Color(1.0, 0.65, 0.2, 0.3 * open * a))
-	over.draw_colored_polygon(poly, col)
-	over.draw_polyline(outer, Color(2.4, 1.8, 0.8, (0.3 + 0.6 * open) * a), 2.0, true)
-	if phase == 4:
-		# drei Kerben zeigen den Fortschritt im letzten Angriff
-		for j in notches.size():
-			var ang: float = fd - half * 0.6 + half * 0.6 * j
-			var p0: Vector2 = pos + Vector2.from_angle(ang) * (r0 + 6.0)
-			var p1: Vector2 = pos + Vector2.from_angle(ang) * (r0 - MAC_R * 0.2)
-			var hpk: float = clampf(float(notches[j]) / NOTCH_HP, 0.0, 1.0)
-			if hpk <= 0.0:
-				over.draw_line(p0, p1, Color(0.05, 0.02, 0.0, 0.9), 6.0, true)
-				over.draw_circle(p0.lerp(p1, 0.5), 5.0, Color(2.5, 1.2, 0.3, 0.6))
-			else:
-				over.draw_line(p0, p1, Color(0.35, 0.18, 0.05, 0.9), 3.0, true)
-				over.draw_line(p0, p0.lerp(p1, 1.0 - hpk), Color(2.4, 1.8, 0.8, 0.9), 3.0, true)
 
 
 # ------------------------------------------------------------------ HUD

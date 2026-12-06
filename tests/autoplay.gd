@@ -69,6 +69,11 @@ func _run() -> void:
 		print("AUTOTEST FERTIG")
 		get_tree().quit()
 		return
+	if only == "fresszelle":
+		await _fresszelle()
+		print("AUTOTEST FERTIG")
+		get_tree().quit()
+		return
 	if only == "immun":
 		await _immun()
 		print("AUTOTEST FERTIG")
@@ -986,3 +991,53 @@ func _wm(sec: float) -> void:
 		await wait(st)
 		left -= st
 	_skip_mitosis()
+
+
+## Nahaufnahmen der Fresszelle (Shader-Look) für den Vergleich mit dem Konzeptbild.
+func _fresszelle() -> void:
+	print("=== Fresszelle")
+	Run.autopilot = false
+	main.start_run("bakterie", "pfeil")
+	await _wm(0.5)
+	main._enter_room({"type": "immun", "biome": "gefaess", "segment": 4, "room_index": 0})
+	god = true
+	var a = main.arena
+	var im = a.immune
+	while im.mac == null or im.banner_t < 0.0:
+		await _wm(0.2)
+	await _wm(5.2)
+	var pl = a.player
+	im.mac.position = Vector2(60, -260)
+	im.mac_rot = PI * 0.85
+	im.m_state = "rest"
+	im.st = 99.0
+	pl.position = im.mac.position + Vector2(-420, 120)
+	pl.rotation = 0.0
+	a.camera.position = im.mac.position + Vector2(-120, 20)
+	a.camera.zoom = Vector2(1.5, 1.5)
+	set_process(false)
+	await _wm(0.6)
+	a.camera.position = im.mac.position + Vector2(-120, 20)
+	await shot("fresszelle_ruhe")
+	im._start_reach(pl)
+	im.st = 99.0
+	im.arm_k = 1.0
+	im.close_k = 0.0
+	await _wm(0.3)
+	a.camera.position = im.mac.position + Vector2(-160, 20)
+	await shot("fresszelle_arme")
+	im.arm_k = 0.0
+	im.m_state = "fold"
+	im.fold_dir = PI * 0.85
+	im.fold_open = 99.0
+	await _wm(0.6)
+	a.camera.position = im.mac.position + Vector2(-120, 20)
+	await shot("fresszelle_falte_offen")
+	im.phase = 4
+	im.notches = [0.0, 60.0, 100.0]
+	await _wm(0.3)
+	a.camera.position = im.mac.position + Vector2(-120, 20)
+	await shot("fresszelle_kerben")
+	a.camera.zoom = Vector2(1.0, 1.0)
+	await _wm(0.3)
+	await shot("fresszelle_normalzoom")
