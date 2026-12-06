@@ -86,7 +86,7 @@ func _ready() -> void:
 	_label("Rough:ER   /   Zellteile", Vector2(48, 25), 27, muted)
 	for j in 2:
 		var offset := 800 * j
-		_label(["C   Fließende Membran", "D   Ausgezogene Membran"][j], Vector2(offset + 48, 80), 42, ink)
+		_label(["E   Dezente Akzente", "F   Deutliche Akzente"][j], Vector2(offset + 48, 80), 42, ink)
 		var sample := Sample.new()
 		sample.d = design
 		sample.st = j + 1
