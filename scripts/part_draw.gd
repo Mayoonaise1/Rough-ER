@@ -33,6 +33,39 @@ static func closed(pts: PackedVector2Array) -> PackedVector2Array:
 	return out
 
 
+## Viele kleine gefüllte Kreise (Achtecke) gleicher Farbe in einem einzigen Zeichenbefehl.
+static var _dot_idx := {}
+static var _dot_ring := PackedVector2Array()
+
+
+static func dots(ci: CanvasItem, centers: PackedVector2Array, r: float, c: Color) -> void:
+	var n := centers.size()
+	if n == 0:
+		return
+	if _dot_ring.is_empty():
+		for k in 8:
+			_dot_ring.append(Vector2.from_angle(TAU * k / 8.0))
+	if not _dot_idx.has(n):
+		var idx := PackedInt32Array()
+		for m in n:
+			var b := m * 9
+			for k in 8:
+				idx.append_array([b, b + 1 + k, b + 1 + (k + 1) % 8])
+		_dot_idx[n] = idx
+	var pts := PackedVector2Array()
+	pts.resize(n * 9)
+	var cols := PackedColorArray()
+	cols.resize(n * 9)
+	cols.fill(c)
+	for m in n:
+		var b := m * 9
+		var ctr := centers[m]
+		pts[b] = ctr
+		for k in 8:
+			pts[b + 1 + k] = ctr + _dot_ring[k] * r
+	RenderingServer.canvas_item_add_triangle_array(ci.get_canvas_item(), _dot_idx[n], pts, cols)
+
+
 static func draw_part(ci: CanvasItem, shape: String, p: Vector2, d: Vector2, c: Color, t: float, s: float, anim: float = 0.0) -> void:
 	var basis := c.lerp(Color(0.54, 0.83, 0.78, c.a), 0.44)
 	PartArt.draw(ci, shape, p, d, c, t, s, anim, basis)
@@ -111,11 +144,15 @@ static func draw_cell(ci: CanvasItem, d: CellDesign, t: float, opts: Dictionary 
 	# Level-Look: Bauteile verschmelzen mit der Zelle (der Editor zeigt sie klar abgegrenzt)
 	var organic: bool = opts.get("organic", false)
 	# Weapon-Index pro Teil (für Animationen)
-	var widx := {}
-	var wi := 0
-	for w in d.get_stats()["weapons"]:
-		widx[int(w.get("part", -1))] = wi
-		wi += 1
+	var widx: Dictionary = d.draw_cache.get("widx", {})
+	if not d.draw_cache.has("widx"):
+		var wi := 0
+		for w in d.get_stats()["weapons"]:
+			widx[int(w.get("part", -1))] = wi
+			wi += 1
+		d.draw_cache["widx"] = widx
+	var kanten: Dictionary = d.draw_cache.get("kanten", {})
+	d.draw_cache["kanten"] = kanten
 	var haut := pts.duplicate()
 	# 1) Anhänge (unter der Membran)
 	for i in d.parts.size():
@@ -137,7 +174,8 @@ static func draw_cell(ci: CanvasItem, d: CellDesign, t: float, opts: Dictionary 
 				basis = basis.darkened(0.55)
 		var apos := CellDesign.hex_to_px(int(p["q"]), int(p["r"]))
 		var adir := CellDesign.dir_vec(int(p["rot"]))
-		var hit := PartArt.socket(pts, apos, adir)
+		var hit := PartArt.socket(pts, apos, adir, int(kanten.get(i, -1)))
+		kanten[i] = int(hit.z)
 		PartArt.graft(pts, haut, hit, adir, s)
 		var ansatz := Vector2(hit.x, hit.y)
 		if def["shape"] == "eye":
@@ -284,10 +322,14 @@ static func _draw_style_marks(ci: CanvasItem, d: CellDesign, st: String, pts: Pa
 				wall.append(q * 0.88)
 			ci.draw_polyline(closed(wall), Color(col.r, col.g, col.b, 0.45 * ak), 1.2, true)
 		"blob":
+			# 14 Körnchen als ein einziger Zeichenbefehl (vorher 14 einzelne Kreise)
+			var gp := PackedVector2Array()
+			gp.resize(14)
 			for k in 14:
 				var ga: float = k * 2.39996 + t * 0.35 * float(k % 3 - 1)
 				var gr: float = ext0 * 0.2 + fposmod(k * 37.0, ext0 * 0.6)
-				ci.draw_circle(Vector2.from_angle(ga) * gr, 1.6, Color(col.r * 1.3, col.g * 1.3, col.b * 1.3, 0.45))
+				gp[k] = Vector2.from_angle(ga) * gr
+			dots(ci, gp, 1.6, Color(col.r * 1.3, col.g * 1.3, col.b * 1.3, 0.45))
 		"phage":
 			_phage_head(ci, pts, col, t, ak)
 		"capsid":

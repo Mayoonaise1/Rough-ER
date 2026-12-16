@@ -71,17 +71,28 @@ func _process(delta: float) -> void:
 
 func _draw() -> void:
 	var font := ThemeDB.fallback_font
+	# Funken und Kleckse zuerst gesammelt: weiche Scheiben (gleiche Textur, werden gebündelt),
+	# danach alle hellen Funkenkerne in einem Zeichenbefehl. Ringe, Hiebe, Blitze und Texte danach.
+	var km := PackedVector2Array()
+	var kr := PackedFloat32Array()
+	var kc := PackedColorArray()
+	for it in items:
+		var k0: float = float(it["life"]) / float(it["max"])
+		var c0: Color = it["c"]
+		if it["k"] == "spark":
+			Vis.blob(self, it["p"], float(it["s"]) * k0 * 3.0, Color(c0.r * 1.6, c0.g * 1.6, c0.b * 1.6, k0 * 0.7))
+			km.append(it["p"])
+			kr.append(float(it["s"]) * k0 * 0.7)
+			kc.append(Color(c0.r * 2.0, c0.g * 2.0, c0.b * 2.0, k0))
+		elif it["k"] == "blob":
+			Vis.blob(self, it["p"], float(it["s"]) * k0 * 1.8, Color(c0.r, c0.g, c0.b, k0 * 0.75))
+	Vis.kreise(self, km, kr, kc, 8)
 	for it in items:
 		var k: float = float(it["life"]) / float(it["max"])
 		var c: Color = it["c"]
 		match it["k"]:
 			"ring":
 				draw_arc(it["p"], float(it["r"]) * (1.0 - k * 0.6), 0, TAU, 40, Color(c.r, c.g, c.b, k), 3.0 * k + 1.0, true)
-			"spark":
-				Vis.blob(self, it["p"], float(it["s"]) * k * 3.0, Color(c.r * 1.6, c.g * 1.6, c.b * 1.6, k * 0.7))
-				draw_circle(it["p"], float(it["s"]) * k * 0.7, Color(c.r * 2.0, c.g * 2.0, c.b * 2.0, k))
-			"blob":
-				Vis.blob(self, it["p"], float(it["s"]) * k * 1.8, Color(c.r, c.g, c.b, k * 0.75))
 			"text":
 				var s: String = it["txt"]
 				var sz := font.get_string_size(s, HORIZONTAL_ALIGNMENT_LEFT, -1, int(it["size"]))

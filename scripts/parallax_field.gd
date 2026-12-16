@@ -85,6 +85,10 @@ func _draw() -> void:
 	for L in layers:
 		var f: float = L["f"]
 		var alpha: float = L["a"]
+		# Punkte einer Ebene sammeln und gemeinsam zeichnen (ein Draw-Call statt einem pro Punkt)
+		var dm := PackedVector2Array()
+		var dr := PackedFloat32Array()
+		var dc := PackedColorArray()
 		for it in L["items"]:
 			var base: Vector2 = (it["p"] as Vector2) + Vector2(sin(t * float(it["sp"]) + float(it["ph"])), cos(t * float(it["sp"]) * 0.8 + float(it["ph"]))) * float(it["amp"])
 			var rel: Vector2 = base - focus * f
@@ -108,4 +112,7 @@ func _draw() -> void:
 					draw_arc(pos, r, 0, TAU, 24, Color(c.r, c.g, c.b, alpha * 1.6), 1.2, true)
 					Vis.blob(self, pos + Vector2(r * 0.2, -r * 0.1), r * 0.45, Color(c.r, c.g, c.b, alpha * 2.5))
 				"dot":
-					draw_circle(pos, r, Color(c.r * 1.3, c.g * 1.3, c.b * 1.3, alpha))
+					dm.append(pos)
+					dr.append(r)
+					dc.append(Color(c.r * 1.3, c.g * 1.3, c.b * 1.3, alpha))
+		Vis.kreise(self, dm, dr, dc)

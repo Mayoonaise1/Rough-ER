@@ -50,3 +50,43 @@ static func blob_ellipse(ci: CanvasItem, pos: Vector2, rx: float, ry: float, col
 
 static func bokeh(ci: CanvasItem, pos: Vector2, r: float, col: Color) -> void:
 	ci.draw_texture_rect(ring(), Rect2(pos - Vector2(r, r), Vector2(r, r) * 2.0), false, col)
+
+
+## Viele gefüllte Kreise (je eigene Größe und Farbe) in EINEM Zeichenbefehl.
+## Ersetzt Schleifen über draw_circle(), die Godot nicht zu einem Draw-Call zusammenfasst.
+static var _kreis_ringe := {}
+
+
+static func kreise(ci: CanvasItem, mitten: PackedVector2Array, radien: PackedFloat32Array, farben: PackedColorArray, seg: int = 12) -> void:
+	var n := mitten.size()
+	if n == 0:
+		return
+	if not _kreis_ringe.has(seg):
+		var ring := PackedVector2Array()
+		for k in seg:
+			ring.append(Vector2.from_angle(TAU * k / seg))
+		_kreis_ringe[seg] = ring
+	var ring2: PackedVector2Array = _kreis_ringe[seg]
+	var st := seg + 1
+	var pts := PackedVector2Array()
+	pts.resize(n * st)
+	var cols := PackedColorArray()
+	cols.resize(n * st)
+	var idx := PackedInt32Array()
+	idx.resize(n * seg * 3)
+	var w := 0
+	for m in n:
+		var b := m * st
+		var c := mitten[m]
+		var r := radien[m]
+		var fc := farben[m]
+		pts[b] = c
+		cols[b] = fc
+		for k in seg:
+			pts[b + 1 + k] = c + ring2[k] * r
+			cols[b + 1 + k] = fc
+			idx[w] = b
+			idx[w + 1] = b + 1 + k
+			idx[w + 2] = b + 1 + (k + 1) % seg
+			w += 3
+	RenderingServer.canvas_item_add_triangle_array(ci.get_canvas_item(), idx, pts, cols)

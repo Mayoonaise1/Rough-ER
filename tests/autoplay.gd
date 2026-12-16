@@ -69,6 +69,11 @@ func _run() -> void:
 		print("AUTOTEST FERTIG")
 		get_tree().quit()
 		return
+	if only == "leistung":
+		await _leistung()
+		print("AUTOTEST FERTIG")
+		get_tree().quit()
+		return
 	if only == "level":
 		# jedes Biom mit seinem Look; mit "level_alle" zusätzlich beide Looks in jedem Biom
 		Run.autopilot = false
@@ -1152,3 +1157,69 @@ func _level_shot(b: String) -> void:
 	a.zones[-2]["t"] = 1.3
 	await wait(1.2)
 	await shot("look%d_%s" % [LevelLook.variant, b])
+
+
+## Leistungstest: Kampfraum mit vielen Gegnern, misst Frame- und Skriptzeiten.
+## Ist scripts/prof.gd vorhanden (temporäre Messversion), wird zusätzlich pro Funktion aufgeschlüsselt.
+func _leistung() -> void:
+	Run.autopilot = false
+	main.start_run("amoebe", "pfeil")
+	await wait(0.3)
+	main._enter_room({"type": "combat", "biome": "ursuppe", "segment": 1, "room_index": 1})
+	var a = main.arena
+	a.player.hp_mult = 1000.0
+	a.player.refresh_stats()
+	a.player.hp = a.player.max_hp
+	var ziel := int(OS.get_environment("BENCH_N")) if OS.get_environment("BENCH_N") != "" else 60
+	while a.cells.size() < ziel:
+		a.waves_left = 99
+		a._spawn_wave(3.0)
+	await wait(2.0)
+	var prof = load("res://scripts/prof.gd") if ResourceLoader.exists("res://scripts/prof.gd") else null
+	if prof != null:
+		prof.on = true
+	var frames := 240
+	var dcalls := 0.0
+	var proc := 0.0
+	var phys := 0.0
+	var zeiten: Array = []
+	var last := Time.get_ticks_usec()
+	for i in frames:
+		await get_tree().process_frame
+		var now := Time.get_ticks_usec()
+		zeiten.append(now - last)
+		last = now
+		proc += Performance.get_monitor(Performance.TIME_PROCESS)
+		phys += Performance.get_monitor(Performance.TIME_PHYSICS_PROCESS)
+		dcalls += Performance.get_monitor(Performance.RENDER_TOTAL_DRAW_CALLS_IN_FRAME)
+	zeiten.sort()
+	print("LEISTUNG Zellen: %d  Projektile: %d" % [a.cells.size(), a.get_tree().get_nodes_in_group("projectiles").size()])
+	print("LEISTUNG Frame Median: %.2f ms  (Process %.2f ms, Physics %.2f ms im Schnitt)" % [zeiten[frames / 2] / 1000.0, proc / frames * 1000.0, phys / frames * 1000.0])
+	print("LEISTUNG Draw-Calls pro Frame: %d" % int(dcalls / frames))
+	# Aufschlüsselung: welche Ebene erzeugt wie viele Draw-Calls (Ebene kurz ausblenden)
+	var ebenen := {"Zellen/Geschosse/Beute": a.ents, "Hintergrund": a.bg, "Vordergrund": a.fg, "Effekte": a.fx, "HUD": main.hud}
+	if a.terrain != null:
+		ebenen["Terrain"] = a.terrain
+	var basis := await _dc_mittel()
+	for nm in ebenen:
+		var nd: CanvasItem = ebenen[nm]
+		nd.visible = false
+		var ohne := await _dc_mittel()
+		nd.visible = true
+		print("LEISTUNG   %-24s %5d Draw-Calls" % [nm, int(basis - ohne)])
+	if prof != null:
+		prof.on = false
+		var keys: Array = prof.acc.keys()
+		keys.sort_custom(func(x, y): return prof.acc[x] > prof.acc[y])
+		for k in keys:
+			print("LEISTUNG %-32s %7.2f ms/Frame  (%d Aufrufe/Frame)" % [k, prof.acc[k] / 1000.0 / frames, prof.calls[k] / frames])
+
+
+func _dc_mittel() -> float:
+	await get_tree().process_frame
+	await get_tree().process_frame
+	var sum := 0.0
+	for i in 6:
+		await get_tree().process_frame
+		sum += Performance.get_monitor(Performance.RENDER_TOTAL_DRAW_CALLS_IN_FRAME)
+	return sum / 6.0

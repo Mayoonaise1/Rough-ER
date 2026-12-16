@@ -577,6 +577,10 @@ func _physics_process(_delta: float) -> void:
 	_separate()
 
 
+## Sichtbarer Weltausschnitt (für das Zeichnen nur sichtbarer Zellen)
+var sicht := Rect2()
+
+
 func _update_camera(delta: float) -> void:
 	if player != null and is_instance_valid(player) and not player.dead:
 		var look: Vector2 = (get_global_mouse_position() - player.position) * 0.15
@@ -586,6 +590,8 @@ func _update_camera(delta: float) -> void:
 		camera.position = camera.position.lerp(player.position + look, 1.0 - exp(-6.0 * delta))
 	shake = maxf(0.0, shake - delta * 25.0)
 	camera.offset = Vector2(randf_range(-1, 1), randf_range(-1, 1)) * shake
+	var vs: Vector2 = get_viewport_rect().size / camera.zoom
+	sicht = Rect2(camera.get_screen_center_position() - vs * 0.5, vs).grow(160.0)
 
 
 func add_shake(v: float) -> void:
@@ -825,24 +831,46 @@ func on_design_changed() -> void:
 # ------------------------------------------------------------------ Physik
 
 func _separate() -> void:
-	var n := cells.size()
-	for i in n:
-		var a: Cell = cells[i]
-		if a.dead or a.spawn_t > 0.0 or a.engulfed_by != null:
-			continue
-		for j in range(i + 1, n):
-			var b: Cell = cells[j]
-			if b.dead or b.spawn_t > 0.0 or b.engulfed_by != null:
-				continue
-			var d: Vector2 = b.position - a.position
-			var min_d: float = (a.radius + b.radius) * 0.85
+	# Zellen nach x sortieren und nur Nachbarn prüfen, die sich überhaupt berühren können
+	# (vorher wurde jede Zelle mit jeder verglichen). Positionen laufen über lokale Arrays.
+	var act: Array[Cell] = []
+	for c in cells:
+		if not (c.dead or c.spawn_t > 0.0 or c.engulfed_by != null):
+			act.append(c)
+	act.sort_custom(func(x: Cell, y: Cell) -> bool: return x.position.x < y.position.x)
+	var m := act.size()
+	var pos := PackedVector2Array()
+	var rad := PackedFloat32Array()
+	var mk := PackedFloat32Array()
+	pos.resize(m)
+	rad.resize(m)
+	mk.resize(m)
+	var rmax := 0.0
+	for k in m:
+		pos[k] = act[k].position
+		rad[k] = act[k].radius
+		mk[k] = act[k].mass_k()
+		rmax = maxf(rmax, rad[k])
+	var moved := false
+	for i in m:
+		var reach: float = (rad[i] + rmax) * 0.85
+		for j in range(i + 1, m):
+			var d: Vector2 = pos[j] - pos[i]
+			if d.x > reach:
+				break
+			var min_d: float = (rad[i] + rad[j]) * 0.85
 			var l: float = d.length()
 			if l < min_d and l > 0.01:
 				var push: Vector2 = d / l * (min_d - l)
-				var ma: float = a.mass_k()
-				var mb: float = b.mass_k()
-				a.position -= push * mb / (ma + mb)
-				b.position += push * ma / (ma + mb)
+				var ma: float = mk[i]
+				var mb: float = mk[j]
+				pos[i] -= push * mb / (ma + mb)
+				pos[j] += push * ma / (ma + mb)
+				moved = true
+	if moved:
+		for k in m:
+			if act[k].position != pos[k]:
+				act[k].position = pos[k]
 	for c in cells:
 		if c.engulfed_by != null:
 			continue

@@ -6,6 +6,7 @@ from PIL import Image
 
 ROOT = Path(__file__).resolve().parents[1]
 OUT = ROOT / "assets/zellteile"
+GAP = 8  # Abstand zwischen Gewebe- und Akzentblatt in teile.png
 SIZE = 112
 COLS = 16
 PARTS = """acid capsomer chitin chloro cilia claw crown cryo ecto efflux electro endospore eye faltenkraftwerk fin flagellum genesis golgi harpoon injector jet lance lyso magma mirror mito mitosis mouth needle nucleus peroxi plasmid pseudopod pulsvakuole ribosome rtase schubgeissel sichelkiefer slime spike spikeprot spore sporentrichter stinger tentacle toxin twin vacuole virion wall widerhakendorn zyto""".split()
@@ -250,8 +251,13 @@ def main():
                 sheet.paste(img,((index%COLS)*SIZE,(index//COLS)*SIZE))
             index+=1
     OUT.mkdir(exist_ok=True)
-    for sheet,name in zip(sheets,['gewebe','akzente']):
-        sheet.save(OUT/(name+'.png'))
+    # Gewebe oben, Akzente darunter in EINER Textur (mit transparentem Abstand gegen
+    # Farbsaum beim Filtern): so fasst Godot alle Teile einer Zelle zu einem Draw-Call zusammen.
+    w,h=sheets[0].size
+    teile=Image.new('RGBA',(w,h*2+GAP))
+    teile.paste(sheets[0],(0,0))
+    teile.paste(sheets[1],(0,h+GAP))
+    teile.save(OUT/'teile.png')
 
 
 if __name__=="__main__":

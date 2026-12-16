@@ -164,6 +164,16 @@ static func turn_toward(a: float, b: float, step: float) -> float:
 	return a + clampf(diff, -step, step)
 
 
+## Nur Zellen im sichtbaren Bereich (plus Rand) zeichnen sich jeden Frame neu.
+## Außerhalb bleibt das letzte Bild stehen; es ist ohnehin nicht zu sehen.
+func _neu_zeichnen() -> void:
+	if arena != null and not is_player:
+		var sicht = arena.get("sicht")
+		if sicht is Rect2 and (sicht as Rect2).has_area() and not (sicht as Rect2).grow(radius * 3.0).has_point(global_position):
+			return
+	queue_redraw()
+
+
 func _physics_process(delta: float) -> void:
 	if dead:
 		return
@@ -171,7 +181,7 @@ func _physics_process(delta: float) -> void:
 	flash = maxf(0.0, flash - delta * 4.0)
 	if spawn_t > 0.0:
 		spawn_t -= delta
-		queue_redraw()
+		_neu_zeichnen()
 		return
 	if engulfed_by != null:
 		if not is_instance_valid(engulfed_by) or engulfed_by.dead:
@@ -180,7 +190,7 @@ func _physics_process(delta: float) -> void:
 		else:
 			global_position = global_position.lerp(engulfed_by.global_position, 1.0 - exp(-8.0 * delta))
 			rotation += delta * 2.5
-			queue_redraw()
+			_neu_zeichnen()
 			return
 	if lifetime > 0.0:
 		lifetime -= delta
@@ -189,7 +199,7 @@ func _physics_process(delta: float) -> void:
 			return
 	if ext_ai != null:
 		ext_ai.cell_tick(self, delta)
-		queue_redraw()
+		_neu_zeichnen()
 		return
 	iframe_t = maxf(0.0, iframe_t - delta)
 	_statuses(delta)
@@ -282,7 +292,7 @@ func _physics_process(delta: float) -> void:
 		heal(max_hp * regen_pct * delta)
 	if is_player:
 		modulate.a = 0.45 if iframe_t > 0.0 and fmod(t * 24.0, 2.0) < 1.0 else 1.0
-	queue_redraw()
+	_neu_zeichnen()
 
 
 func _move(move: Vector2, delta: float) -> void:

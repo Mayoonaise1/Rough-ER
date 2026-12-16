@@ -2,8 +2,10 @@ class_name PartArt
 ## Vorberechnetes Gewebe und farbige Funktionsschicht für Spielwelt und Oberfläche.
 ## Ein normiertes Rechteck je Atlasfeld wird über alle Zellen und Richtungen geteilt.
 
-const GEWEBE := preload("res://assets/zellteile/gewebe.png")
-const AKZENTE := preload("res://assets/zellteile/akzente.png")
+## Gewebe (oben) und Akzente (unten, um AKZENT_Y versetzt) in einer Textur:
+## so werden alle Teilbilder einer Zelle zu einem einzigen Draw-Call gebündelt.
+const TEILE := preload("res://assets/zellteile/teile.png")
+const AKZENT_Y := 1912.0
 const FELD := 112
 const SPALTEN := 16
 const BEWEGT := {"cilia": true, "fin": true, "flagellum": true, "jet": true,
@@ -68,10 +70,30 @@ static var _felder: Dictionary = {}
 
 
 ## xy = äußerster Austritt auf der Montageachse, z = Kantenindex im Umriss.
-static func socket(pts: PackedVector2Array, p: Vector2, d: Vector2) -> Vector3:
+static func socket(pts: PackedVector2Array, p: Vector2, d: Vector2, hint: int = -1) -> Vector3:
 	var n := pts.size()
 	if n == 0:
 		return Vector3(p.x, p.y, -1.0)
+	# Schneller Weg: der Umriss wackelt nur um wenige Pixel, der Ansatz bleibt daher auf
+	# derselben Kante wie im letzten Frame (oder einer Nachbarkante).
+	if hint >= 0 and absf(p.cross(d)) >= 0.001:
+		var hb := -INF
+		var hr := Vector3.ZERO
+		for step in range(-2, 3):
+			var hi := posmod(hint + step, n)
+			var ha := pts[hi]
+			var he := pts[(hi + 1) % n] - ha
+			var hden := d.cross(he)
+			if absf(hden) < 0.00001:
+				continue
+			var hu := (ha - p).cross(d) / hden
+			var hdist := (ha - p).cross(he) / hden
+			if hu >= 0.0 and hu <= 1.0 and hdist > hb:
+				hb = hdist
+				var hq := p + d * hdist
+				hr = Vector3(hq.x, hq.y, hi)
+		if hb > -INF:
+			return hr
 	# Die meisten Hexteile liegen auf einer radialen Hauptachse. Am sternförmigen
 	# Umriss ist der positive Schnitt eindeutig; auch gestreckte Phagen werden geprüft.
 	if absf(p.cross(d)) < 0.001:
@@ -137,8 +159,8 @@ static func graft(outline: PackedVector2Array, skin: PackedVector2Array, hit: Ve
 			skin[i] = outline[i] + shift
 
 
-## Das Mesh enthält lediglich Rechteck und UVs; beim Zeichnen ändern sich Farbe und Transform.
-static func _feld(index: int, aussen: bool) -> ArrayMesh:
+## Eckpunkte (lokal) und UVs für Gewebe- und Akzentbild eines Atlasfelds, einmal berechnet.
+static func _feld(index: int, aussen: bool) -> Array:
 	if _felder.has(index):
 		return _felder[index]
 	var seite := float(FELD) / (30.0 if aussen else 54.0)
@@ -147,21 +169,21 @@ static func _feld(index: int, aussen: bool) -> ArrayMesh:
 	# Außerhalb dieses Streifens sind die Anhangsbilder vollständig transparent.
 	var ausschnitt := Rect2(0, 0.22, 1, 0.56) if aussen else Rect2(0, 0, 1, 1)
 	var uv := Vector2(index % SPALTEN, floori(float(index) / SPALTEN)) * FELD
-	var arrays := []
-	arrays.resize(Mesh.ARRAY_MAX)
+	var groesse := TEILE.get_size()
 	var ecken := PackedVector2Array()
-	var uvs := PackedVector2Array()
+	var uv_g := PackedVector2Array()
+	var uv_a := PackedVector2Array()
 	for e: Vector2 in [Vector2.ZERO, Vector2.RIGHT, Vector2.ONE, Vector2.DOWN]:
 		var punkt := ausschnitt.position + e * ausschnitt.size
 		ecken.append(rect.position + punkt * rect.size)
-		uvs.append((uv + punkt * FELD) / GEWEBE.get_size())
-	arrays[Mesh.ARRAY_VERTEX] = ecken
-	arrays[Mesh.ARRAY_TEX_UV] = uvs
-	arrays[Mesh.ARRAY_INDEX] = PackedInt32Array([0, 1, 2, 0, 2, 3])
-	var mesh := ArrayMesh.new()
-	mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays)
-	_felder[index] = mesh
-	return mesh
+		uv_g.append((uv + punkt * FELD) / groesse)
+		uv_a.append((uv + punkt * FELD + Vector2(0.0, AKZENT_Y)) / groesse)
+	var feld := [ecken, uv_g, uv_a]
+	_felder[index] = feld
+	return feld
+
+
+static var _farben := PackedColorArray([Color.WHITE, Color.WHITE, Color.WHITE, Color.WHITE])
 
 
 static func draw(ci: CanvasItem, shape: String, p: Vector2, d: Vector2, col: Color,
@@ -172,7 +194,11 @@ static func draw(ci: CanvasItem, shape: String, p: Vector2, d: Vector2, col: Col
 	var frame := roundi(clampf(anim, 0.0, 1.0) * (daten.y - 1))
 	if BEWEGT.has(shape):
 		frame = posmod(floori(t * 14.0 + anim * 3.0), daten.y)
-	var mesh := _feld(daten.x + frame, daten.z != 0)
+	var feld := _feld(daten.x + frame, daten.z != 0)
 	var trafo := Transform2D(d.angle(), Vector2.ONE * s, 0.0, p)
-	ci.draw_mesh(mesh, GEWEBE, trafo, gewebe)
-	ci.draw_mesh(mesh, AKZENTE, trafo, col)
+	# Vierecke statt Meshes: Godot bündelt sie (gleiche Textur) zu einem Draw-Call
+	var ecken: PackedVector2Array = trafo * (feld[0] as PackedVector2Array)
+	_farben.fill(gewebe)
+	ci.draw_primitive(ecken, _farben, feld[1], TEILE)
+	_farben.fill(col)
+	ci.draw_primitive(ecken, _farben, feld[2], TEILE)

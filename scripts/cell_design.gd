@@ -28,6 +28,8 @@ var role: String = ""  # Gegnerrolle (rammer, sniper, ...)
 var _dirty := true
 var _stats: Dictionary = {}
 var _radii := PackedFloat32Array()
+## Zeichen-Zwischenspeicher (Waffenindex je Teil, Ansatzkanten der Anhänge); leert sich bei jeder Designänderung
+var draw_cache := {}
 var _extent := HEX
 var _active: Array = []
 var _power: Array = []
@@ -116,6 +118,7 @@ func init_nucleus() -> void:
 
 func mark_dirty() -> void:
 	_dirty = true
+	draw_cache.clear()
 
 
 func index_at(q: int, r: int) -> int:
@@ -632,6 +635,33 @@ func _pill_r(st: String, a: float) -> float:
 	return lo
 
 
+## Winkeltabellen für outline(): Richtung und sin/cos der Vielfachen 2a, 3a, 5a je Umrisspunkt.
+## Die Welle sin(k*a + w*t) wird damit pro Punkt aus zwei Multiplikationen gebildet,
+## statt in jedem Frame für jeden Punkt neu sin() zu rechnen (gleiches Ergebnis).
+static var _tab_u := PackedVector2Array()
+static var _tab_s := {}
+static var _tab_c := {}
+
+
+static func _tabellen() -> void:
+	if not _tab_u.is_empty():
+		return
+	# Packed-Arrays sind Werttypen: erst lokal füllen, dann ablegen
+	for k in [2, 3, 5]:
+		var sk := PackedFloat32Array()
+		var ck := PackedFloat32Array()
+		for i in N_OUTLINE:
+			var a: float = TAU * i / N_OUTLINE
+			sk.append(sin(a * k))
+			ck.append(cos(a * k))
+		_tab_s[k] = sk
+		_tab_c[k] = ck
+	var u := PackedVector2Array()
+	for i in N_OUTLINE:
+		u.append(Vector2.from_angle(TAU * i / N_OUTLINE))
+	_tab_u = u
+
+
 func outline(t: float) -> PackedVector2Array:
 	get_stats()
 	var st := style()
@@ -641,24 +671,51 @@ func outline(t: float) -> PackedVector2Array:
 			var a2: float = TAU * i / N_OUTLINE
 			pts.append(Vector2.from_angle(a2) * _pill_r(st, a2))
 		return pts
+	pts.resize(N_OUTLINE)
+	if st == "capsid":
+		var cr := capsid_r() * cos(PI / 6.0)
+		var wob := sin(t * 3.0) * 0.4
+		for i in N_OUTLINE:
+			var a: float = TAU * i / N_OUTLINE
+			var x: float = fposmod(a, PI / 3.0) - PI / 6.0
+			pts[i] = Vector2.from_angle(a) * (cr / cos(x) + wob)
+		return pts
+	if st == "phage":
+		# langgestreckter, spitzer Kopf (Doppelpyramide) statt rundem Kapsid
+		var rk := extent() * 0.98 * cos(PI / 6.0)
+		var pul := 1.0 + sin(t * 2.0) * 0.01
+		for i in N_OUTLINE:
+			var a: float = TAU * i / N_OUTLINE
+			var x2: float = fposmod(a, PI / 3.0) - PI / 6.0
+			var rh: float = rk / cos(x2)
+			pts[i] = Vector2(cos(a) * rh * 1.32, sin(a) * rh * 0.86) * pul
+		return pts
+	_tabellen()
+	var s3: PackedFloat32Array = _tab_s[3]
+	var c3: PackedFloat32Array = _tab_c[3]
+	var s5: PackedFloat32Array = _tab_s[5]
+	var c5: PackedFloat32Array = _tab_c[5]
+	if st == "blob":
+		# sin(k*a + w*t) = sin(k*a)*cos(w*t) + cos(k*a)*sin(w*t)
+		var s2: PackedFloat32Array = _tab_s[2]
+		var c2: PackedFloat32Array = _tab_c[2]
+		var ca := cos(t * 1.1) * 3.5 * wobble
+		var sa := sin(t * 1.1) * 3.5 * wobble
+		var cb := cos(-t * 1.7) * 2.5 * wobble
+		var sb := sin(-t * 1.7) * 2.5 * wobble
+		var cc := cos(t * 2.3) * 1.2 * wobble
+		var sc := sin(t * 2.3) * 1.2 * wobble
+		for i in N_OUTLINE:
+			var r: float = _radii[i] + s2[i] * ca + c2[i] * sa + s3[i] * cb + c3[i] * sb + s5[i] * cc + c5[i] * sc
+			pts[i] = _tab_u[i] * r
+		return pts
+	var ca2 := cos(t * 2.1) * 1.6 * wobble
+	var sa2 := sin(t * 2.1) * 1.6 * wobble
+	var cb2 := cos(-t * 2.7) * 1.0 * wobble
+	var sb2 := sin(-t * 2.7) * 1.0 * wobble
 	for i in N_OUTLINE:
-		var a: float = TAU * i / N_OUTLINE
-		var r: float = _radii[i]
-		match st:
-			"capsid":
-				var x: float = fposmod(a, PI / 3.0) - PI / 6.0
-				r = capsid_r() * cos(PI / 6.0) / cos(x) + sin(t * 3.0) * 0.4
-			"phage":
-				# langgestreckter, spitzer Kopf (Doppelpyramide) statt rundem Kapsid
-				var x2: float = fposmod(a, PI / 3.0) - PI / 6.0
-				var rh: float = extent() * 0.98 * cos(PI / 6.0) / cos(x2)
-				pts.append(Vector2(cos(a) * rh * 1.32, sin(a) * rh * 0.86) * (1.0 + sin(t * 2.0) * 0.01))
-				continue
-			"blob":
-				r += (sin(a * 2.0 + t * 1.1) * 3.5 + sin(a * 3.0 - t * 1.7) * 2.5 + sin(a * 5.0 + t * 2.3) * 1.2) * wobble
-			_:
-				r += (sin(a * 3.0 + t * 2.1) * 1.6 + sin(a * 5.0 - t * 2.7) * 1.0) * wobble
-		pts.append(Vector2.from_angle(a) * r)
+		var r2: float = _radii[i] + s3[i] * ca2 + c3[i] * sa2 + s5[i] * cb2 + c5[i] * sb2
+		pts[i] = _tab_u[i] * r2
 	return pts
 
 

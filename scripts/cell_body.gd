@@ -30,12 +30,21 @@ static func body(ci: CanvasItem, pts: PackedVector2Array, col: Color, seed: int 
 
 
 ## Kern oder Organelle als weich schattierte Ellipse.
+static var _ellipsen := {}
+
+
 static func nucleus(ci: CanvasItem, center: Vector2, rx: float, ry: float, rot: float, col: Color, seed: int = 0) -> void:
-	var pts := PackedVector2Array()
-	var n := 18
-	for i in n:
-		var a: float = TAU * i / n
-		pts.append(Vector2(cos(a) * rx, sin(a) * ry))
+	# Ellipsenpunkte je Größe nur einmal berechnen
+	var key := Vector2(rx, ry)
+	var pts: PackedVector2Array = _ellipsen.get(key, PackedVector2Array())
+	if pts.is_empty():
+		var n := 18
+		for i in n:
+			var a: float = TAU * i / n
+			pts.append(Vector2(cos(a) * rx, sin(a) * ry))
+		if _ellipsen.size() > 256:
+			_ellipsen.clear()
+		_ellipsen[key] = pts
 	_with(ci, center, rot, func(): _fan(ci, Vector2.ZERO, pts, col, seed, 4.0, 1.25))
 
 
